@@ -7,7 +7,7 @@ import datetime as dt
 import json
 import logging
 import logging.handlers
-import shlex
+import os
 import smtplib
 import subprocess
 import sys
@@ -103,7 +103,7 @@ class EmailSink(Sink):
 class SyslogSink(Sink):
     def __init__(self, cfg, sc):
         super().__init__(cfg, sc)
-        addr = self.opts.get("address", "/dev/log")
+        addr = self.opts.get("address", "localhost:514" if os.name == "nt" else "/dev/log")
         if ":" in str(addr):
             h, p = str(addr).rsplit(":", 1)
             addr = (h, int(p))
@@ -122,7 +122,9 @@ class CommandSink(Sink):
     Incident JSON is passed on stdin. No shell is involved."""
 
     def send(self, inc, subject, body):
-        argv = shlex.split(self.opts["command"])
+        from .paths import split_command
+
+        argv = split_command(self.opts["command"])
         subprocess.run(argv, input=json.dumps(inc.to_dict()).encode(), timeout=30, check=False)
 
 

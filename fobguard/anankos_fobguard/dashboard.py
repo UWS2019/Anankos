@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import os
 import json
 import logging
 import queue
@@ -184,7 +185,9 @@ class Dashboard:
 
         cfg_arg = f" -c {self.config_path}" if self.config_path else ""
         if not helper_installed():
-            return {"queued": False, "command": f"sudo fobguard doctor --fix{cfg_arg}",
+            cmd = (f"fobguard doctor --fix{cfg_arg}  (in an Administrator PowerShell)" if os.name == "nt"
+                   else f"sudo fobguard doctor --fix{cfg_arg}")
+            return {"queued": False, "command": cmd,
                     "message": "The installer's root helper is not set up on this machine. "
                                "Run the command shown on the FobGuard computer."}
         write_request(self.state_dir, ids, who)

@@ -13,11 +13,13 @@ authors = [{ name = "Anankos" }]
 dependencies = [
     "numpy>=1.24",
     "tomli>=2.0; python_version < '3.11'",
+    "tzdata; platform_system == 'Windows'",     # Windows has no system timezone database
 ]
 
 [project.optional-dependencies]
 # 0.4+ requires rtlsdr_set_dithering, which stock distro librtlsdr (2.0.1) lacks
-rtlsdr = ["pyrtlsdr>=0.3,<0.4"]
+# pyrtlsdrlib ships a prebuilt librtlsdr DLL for Windows
+rtlsdr = ["pyrtlsdr>=0.3,<0.4", "pyrtlsdrlib>=0.0.7; platform_system == 'Windows'"]
 test = ["pytest>=7"]
 
 [project.scripts]

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import logging
-import shlex
 import subprocess
 import threading
 import time
@@ -111,7 +110,7 @@ class AntennaManager:
         saved = {}
         if self.state_path and self.state_path.exists():
             try:
-                saved = json.loads(self.state_path.read_text()).get("active", {})
+                saved = json.loads(self.state_path.read_text(encoding="utf-8")).get("active", {})
             except Exception as e:
                 log.warning("antenna state unreadable: %s", e)
         for mon in self.engine.monitors:
@@ -132,7 +131,7 @@ class AntennaManager:
         try:
             self.state_path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.state_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"active": self.active}, indent=2))
+            tmp.write_text(json.dumps({"active": self.active}, indent=2), encoding="utf-8")
             tmp.replace(self.state_path)
         except OSError as e:
             log.error("could not save antenna state: %s", e)
@@ -181,7 +180,9 @@ class AntennaManager:
 
     # -- switching -------------------------------------------------------------
     def _run_switch(self, prof: AntennaConfig) -> None:
-        argv = shlex.split(prof.switch_command or "")
+        from .paths import split_command
+
+        argv = split_command(prof.switch_command or "")
         if not argv:
             return
         try:

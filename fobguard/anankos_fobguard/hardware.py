@@ -9,6 +9,7 @@ ports it exposes. Antenna *performance* is measured separately in
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -65,6 +66,7 @@ class DeviceInfo:
     accessible: bool | None = None
     ports: list[str] = field(default_factory=list)
     source: str = "usb"
+    win_driver: str = ""          # Windows: driver service bound to the receiver (e.g. WinUSB)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -72,7 +74,7 @@ class DeviceInfo:
 
 def _read(p: Path) -> str:
     try:
-        return p.read_text().strip()
+        return p.read_text(encoding="utf-8").strip()
     except OSError:
         return ""
 
@@ -117,6 +119,69 @@ def enumerate_lsusb() -> list[DeviceInfo]:
     return out
 
 
+# Drivers libusb (and therefore librtlsdr / SoapySDR on Windows) can open.
+WINDOWS_USB_DRIVERS_OK = {"winusb", "libusbk", "libusb0"}
+
+PNP_QUERY = (
+    "Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like 'USB\\VID_*' } | ForEach-Object { "
+    "$p = (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Parent "
+    "-ErrorAction SilentlyContinue).Data; "
+    "[pscustomobject]@{DeviceID=$_.InstanceId; Name=$_.FriendlyName; Service=$_.Service; Status=$_.Status; Parent=$p} "
+    "} | ConvertTo-Json -Compress"
+)
+
+
+def parse_windows_pnp(json_text: str) -> list[DeviceInfo]:
+    """Parse the PnP query into receivers.
+
+    An RTL-SDR appears as a composite parent (USB\\VID_0BDA&PID_2838\\<serial>)
+    plus interfaces (...&MI_00\\<generated id>) whose Parent is that device.
+    The driver that matters is the one on interface 0: that is where Zadig
+    installs WinUSB. Single-interface devices carry the driver themselves."""
+    try:
+        rows = json.loads(json_text or "[]")
+    except ValueError:
+        return []
+    if isinstance(rows, dict):
+        rows = [rows]
+    pat = re.compile(r"USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})(?:&MI_(\d+))?\\(.*)", re.I)
+    parents: dict[str, dict] = {}
+    interfaces: list[tuple[str, str, dict]] = []
+    for r in rows:
+        dev_id = str(r.get("DeviceID") or "")
+        m = pat.match(dev_id)
+        if not m or (m.group(1).lower(), m.group(2).lower()) not in KNOWN_SDRS:
+            continue
+        if m.group(3) is None:
+            parents[dev_id.upper()] = {"vid": m.group(1).lower(), "pid": m.group(2).lower(),
+                                       "serial": m.group(4) if "&" not in m.group(4) else "",
+                                       "name": str(r.get("Name") or ""), "service": str(r.get("Service") or ""),
+                                       "mi": {}}
+        else:
+            interfaces.append((m.group(3), str(r.get("Parent") or "").upper(), r))
+    for mi, parent, r in interfaces:
+        g = parents.get(parent)
+        if g is not None:
+            g["mi"][mi] = str(r.get("Service") or "")
+    out = []
+    for g in parents.values():
+        model, driver, req = KNOWN_SDRS[(g["vid"], g["pid"])]
+        drv = g["mi"].get("00") if "00" in g["mi"] else g["service"]
+        out.append(DeviceInfo(model, driver, req, g["vid"], g["pid"], g["serial"], product=g["name"],
+                              accessible=(drv or "").lower() in WINDOWS_USB_DRIVERS_OK,
+                              ports=list(KNOWN_PORTS.get(driver, [])), win_driver=drv or "none"))
+    return out
+
+
+def enumerate_windows() -> list[DeviceInfo]:
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PNP_QUERY],
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return parse_windows_pnp(r.stdout)
+
+
 def enumerate_soapy() -> list[DeviceInfo]:
     """Ask SoapySDR (if installed) - it also knows network SDRs and real port names."""
     try:
@@ -145,7 +210,10 @@ def enumerate_soapy() -> list[DeviceInfo]:
 
 
 def detect_devices(sysfs: str = "/sys/bus/usb/devices") -> list[DeviceInfo]:
-    usb = enumerate_usb(sysfs) or enumerate_lsusb()
+    if os.name == "nt":
+        usb = enumerate_windows()
+    else:
+        usb = enumerate_usb(sysfs) or enumerate_lsusb()
     soapy = enumerate_soapy()
     # merge Soapy's richer port lists into USB entries with the same serial
     for s in soapy:

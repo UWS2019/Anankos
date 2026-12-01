@@ -133,7 +133,50 @@ example config does, so the RTL-SDR DC spike stays clear of real signals.
 
 ---
 
-## Install
+## Install on Windows
+
+Supported on Windows 10 and 11 (64-bit) and Windows Server 2019 or later.
+
+1. Unzip `anankos-fobguard-<version>-windows.zip`.
+2. Double-click **`Install FobGuard.cmd`** and accept the administrator prompt.
+
+The installer:
+
+* Uses Python 3.10+ if it's already installed. Otherwise it installs Python 3.12
+  for all users with `winget`.
+* Installs FobGuard into `C:\Program Files\Anankos\FobGuard`. The RTL-SDR driver
+  DLL comes from `pyrtlsdrlib`, so there's nothing to compile.
+* Writes the settings to `C:\ProgramData\Anankos\FobGuard\config.toml`, plus a
+  random dashboard password in `...\env`. Only administrators and SYSTEM can
+  read the password file.
+* Runs FobGuard in the background as a startup task under the SYSTEM account.
+  It starts at boot and restarts itself if it ever stops.
+* Opens TCP 8742 in Windows Firewall on **private and work networks only**.
+* Adds Start-menu shortcuts: *FobGuard Dashboard*, *Lot Security Board*,
+  *FobGuard System Check*, *Edit FobGuard Settings* and *Uninstall FobGuard*.
+* Runs the system check and installs any missing Python components.
+
+**One-time USB driver step (RTL-SDR receivers).** Windows binds RTL-SDR dongles
+to its TV-tuner driver, which FobGuard can't use. The system check detects this
+and shows the fix: run [Zadig](https://zadig.akeo.ie), choose
+*Options > List All Devices*, pick *Bulk-In, Interface (Interface 0)*, select
+**WinUSB**, and click *Replace Driver*. Do this once per receiver. Windows
+doesn't allow this driver swap to be scripted silently, so it's the one manual
+step.
+
+Re-running the installer upgrades FobGuard and keeps the settings, password and
+evidence database. *Uninstall FobGuard* removes the program and keeps the data
+unless you choose to remove it.
+
+Command-line equivalents (from an Administrator PowerShell):
+
+```powershell
+& "C:\Program Files\Anankos\FobGuard\venv\Scripts\fobguard.exe" doctor --fix      # system check and fixes
+& "C:\Program Files\Anankos\FobGuard\venv\Scripts\fobguard.exe" calibrate --minutes 30
+Start-ScheduledTask -TaskPath "\Anankos\" -TaskName "FobGuard"                      # start / restart
+```
+
+## Install on Linux
 
 ```bash
 git clone <this repo> && cd Anankos/fobguard

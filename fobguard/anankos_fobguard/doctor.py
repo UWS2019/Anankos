@@ -82,6 +82,13 @@ REQUIREMENTS: dict[str, dict] = {
     "sdrplay-api": {"desc": "SDRplay API (proprietary vendor driver)", "manual":
                     "Download and install the SDRplay API from sdrplay.com/api, then install the "
                     "SoapySDRPlay3 plugin. FobGuard cannot install proprietary vendor software for you."},
+    # Windows: pyrtlsdrlib ships the librtlsdr DLL, so pip covers the whole RTL-SDR stack
+    "pyrtlsdr-win": {"desc": "RTL-SDR Python bindings and Windows driver DLL",
+                     "pip": ["pyrtlsdr>=0.3,<0.4", "pyrtlsdrlib>=0.0.7"]},
+    "tzdata": {"desc": "Time-zone database (Windows has none for Python)", "pip": "tzdata"},
+    "soapysdr-windows": {"desc": "SoapySDR for Windows", "manual":
+                         "Install PothosSDR or radioconda (both bundle SoapySDR and its plugins for Airspy, "
+                         "HackRF, LimeSDR, SDRplay...), then re-run the FobGuard installer so it can use them."},
     "usbutils": {"desc": "lsusb (receiver detection fallback)",
                  "apt": ["usbutils"], "dnf": ["usbutils"], "pacman": ["usbutils"]},
 }
@@ -210,24 +217,37 @@ def _soapy_modules() -> set[str]:
 
 def _loaded_kernel_modules() -> set[str]:
     try:
-        return {line.split()[0] for line in Path("/proc/modules").read_text().splitlines()}
+        return {line.split()[0] for line in Path("/proc/modules").read_text(encoding="utf-8").splitlines()}
     except OSError:
         return set()
 
 
-def _pip_cmd(spec: str) -> list[str]:
-    return [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", spec]
+def _pip_cmd(spec: str | list[str]) -> list[str]:
+    specs = [spec] if isinstance(spec, str) else list(spec)
+    return [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", *specs]
+
+
+ZADIG_STEPS = (
+    "Windows is using its TV-tuner driver ({drv}) for this receiver, so FobGuard can't open it. "
+    "One-time fix per receiver: 1) download Zadig from zadig.akeo.ie and run it; "
+    "2) Options > List All Devices; 3) pick 'Bulk-In, Interface (Interface 0)' (USB ID {vid} {pid}); "
+    "4) choose WinUSB and click Replace Driver; 5) unplug and replug the receiver, then re-check.")
+
+FIREWALL_RULE = "Anankos FobGuard Dashboard"
 
 
 class Doctor:
     def __init__(self, cfg: Config | None = None, runner: Runner = default_runner,
                  which: Callable[[str], str | None] = shutil.which,
-                 devices: list[DeviceInfo] | None = None):
+                 devices: list[DeviceInfo] | None = None, system: str | None = None):
         self.cfg = cfg
         self.run = runner
         self.which = which
         self.pm = PackageManager(runner, which)
         self.devices = detect_devices() if devices is None else devices
+        self.system = system or platform.system()
+        self.windows = self.system == "Windows"
+        self.linux = self.system == "Linux"
 
     # what the site needs, from config + plugged-in hardware
     def needs(self) -> tuple[bool, bool, set[str]]:
@@ -255,8 +275,11 @@ class Doctor:
             detail = (f"{req['desc']} is installed but incompatible with this system ({why[:160]}). "
                       f"A compatible version ({req['pip']}) will be installed."
                       if "undefined symbol" in why or "AttributeError" in why else f"{req['desc']} not installed")
+            specs = req["pip"] if isinstance(req["pip"], list) else [req["pip"]]
+            # installing into a venv under Program Files / /opt needs admin rights
+            needs_admin = not os.access(sys.prefix, os.W_OK)
             return Check(cid, title, "missing", detail, required,
-                         Fix("pip", requirement, False, [_pip_cmd(req["pip"])], f"pip install {req['pip']}"))
+                         Fix("pip", requirement, needs_admin, [_pip_cmd(specs)], f"pip install {' '.join(specs)}"))
         if not self.pm.name:
             return Check(cid, title, "manual", f"{req['desc']} missing and no supported package manager "
                                                "(apt, dnf, pacman, brew) was found.", required)
@@ -277,13 +300,16 @@ class Doctor:
     def checks(self) -> list[Check]:
         out: list[Check] = []
         need_rtl, need_soapy, soapy_drivers = self.needs()
-        linux = platform.system() == "Linux"
+        linux = self.linux
 
         v = sys.version_info
         out.append(Check("python", "Python 3.10+", "ok" if v >= (3, 10) else "manual",
                          f"Python {v.major}.{v.minor}.{v.micro} at {sys.executable}"))
         ok, err = _importable("numpy")
         out.append(self._pkg_check("numpy", "NumPy", "numpy", ok, "installed"))
+        if self.windows:
+            ok, err = _importable("tzdata")
+            out.append(self._pkg_check("tzdata", "Time-zone database", "tzdata", ok, "installed"))
 
         # receivers
         if self.devices:
@@ -309,7 +335,22 @@ class Doctor:
                                  required=False))
 
         # RTL-SDR stack
-        if need_rtl:
+        if need_rtl and self.windows:
+            ok, err = _importable("rtlsdr")
+            self._import_error = {"pyrtlsdr-win": err}
+            out.append(self._pkg_check("pyrtlsdr", "RTL-SDR driver library and bindings", "pyrtlsdr-win", ok,
+                                       "installed"))
+            rtl = [d for d in self.devices if d.driver == "rtlsdr"]
+            bad = [d for d in rtl if not d.accessible]
+            for i, d in enumerate(bad):
+                out.append(Check(f"usb-driver-{d.serial or i}",
+                                 f"WinUSB driver for receiver{' ' + d.serial if d.serial else ''}", "manual",
+                                 ZADIG_STEPS.format(drv=d.win_driver or "none", vid=d.vendor_id.upper(),
+                                                    pid=d.product_id.upper()), True))
+            if rtl and not bad:
+                out.append(Check("usb-driver", "WinUSB driver on receivers", "ok",
+                                 f"{len(rtl)} receiver(s) ready"))
+        elif need_rtl:
             lib = ctypes.util.find_library("rtlsdr")
             out.append(self._pkg_check("librtlsdr", "RTL-SDR driver library", "librtlsdr", bool(lib),
                                        f"found ({lib})"))
@@ -336,7 +377,11 @@ class Doctor:
                     out.append(Check("dvb-driver", "TV-tuner kernel driver released", "ok", "blacklisted"))
 
         # SoapySDR stack
-        if need_soapy:
+        if need_soapy and self.windows:
+            ok, err = _importable("SoapySDR")
+            out.append(self._pkg_check("soapysdr-python", "SoapySDR (Airspy, HackRF, LimeSDR, SDRplay...)",
+                                       "soapysdr-windows", ok, "installed"))
+        elif need_soapy:
             ok, err = _importable("SoapySDR")
             out.append(self._pkg_check("soapysdr-python", "SoapySDR Python bindings", "soapysdr-python", ok,
                                        "installed"))
@@ -368,6 +413,9 @@ class Doctor:
         out.append(self._time_check())
         if self.cfg:
             out.append(self._storage_check())
+            if self.windows and self.cfg.dashboard.enabled and \
+                    self.cfg.dashboard.bind not in ("127.0.0.1", "localhost", "::1"):
+                out.append(self._firewall_check(self.cfg.dashboard.port))
             if self.cfg.dashboard.enabled and self.cfg.dashboard.bind not in ("127.0.0.1", "localhost", "::1") \
                     and not self.cfg.dashboard.token:
                 out.append(Check("dashboard-token", "Dashboard protected", "warn",
@@ -375,7 +423,35 @@ class Doctor:
                                  "Set FOBGUARD_DASHBOARD_TOKEN.", False))
         return out
 
+    def _firewall_check(self, port: int) -> Check:
+        try:
+            r = self.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={FIREWALL_RULE}"])
+            present = r.returncode == 0 and FIREWALL_RULE in (r.stdout or "")
+        except (OSError, subprocess.SubprocessError):
+            present = False
+        if present:
+            return Check("firewall", "Dashboard reachable on the office network", "ok",
+                         f"Windows Firewall rule '{FIREWALL_RULE}' present")
+        return Check("firewall", "Dashboard reachable on the office network", "missing",
+                     f"Windows Firewall will block other computers and the TV from reaching port {port}.", False,
+                     Fix("firewall", "", True, [["netsh", "advfirewall", "firewall", "add", "rule",
+                                                 f"name={FIREWALL_RULE}", "dir=in", "action=allow", "protocol=TCP",
+                                                 f"localport={port}", "profile=private,domain"]],
+                         f"allow TCP {port} on private/work networks only"))
+
     def _time_check(self) -> Check:
+        if self.windows:
+            try:
+                r = self.run(["w32tm", "/query", "/status"])
+                out = r.stdout or ""
+                synced = r.returncode == 0 and "Source:" in out and "Local CMOS Clock" not in out \
+                    and "Free-running" not in out
+            except (OSError, subprocess.SubprocessError):
+                synced = False
+            return Check("clock", "Clock synchronised (evidence timestamps)", "ok" if synced else "warn",
+                         "Windows Time is synchronising" if synced else
+                         "Windows isn't syncing its clock, so incident times may drift. Settings > Time & language "
+                         "> Date & time: turn on 'Set time automatically' and click 'Sync now'.", False)
         if not self.which("timedatectl"):
             return Check("clock", "Clock synchronised (evidence timestamps)", "skip",
                          "timedatectl unavailable; ensure NTP is configured.", False)
@@ -408,14 +484,18 @@ class Doctor:
         todo = [c for c in checks if c.fix and c.fix.kind != "manual" and c.status in ("missing", "warn")
                 and (ids is None or c.id in ids)]
         results = []
-        is_root = hasattr(os, "geteuid") and os.geteuid() == 0
+        from .paths import is_admin
+
+        is_root = is_admin()
         if any(c.fix.kind == "pkg" for c in todo) and not dry_run and (is_root or self.pm.key == "brew"):
             self.pm.refresh()
         for c in todo:
             f = c.fix
             if f.needs_root and not is_root and not dry_run:
-                results.append({"id": c.id, "ok": False, "message": "needs administrator rights: re-run with sudo "
-                                "or use the dashboard's install button (root helper)"})
+                how = ("run 'fobguard doctor --fix' from an Administrator PowerShell" if self.windows
+                       else "re-run with sudo")
+                results.append({"id": c.id, "ok": False, "message": f"needs administrator rights: {how} "
+                                "or use the dashboard's install button"})
                 log(f"[skip] {c.title}: needs root")
                 continue
             log(f"[fix ] {c.title}: {f.description}")
@@ -434,9 +514,9 @@ class Doctor:
                     log(f"       found {pkg}")
                     f.commands = [self.pm.install_cmd(pkg)]
                 if f.kind == "blacklist":
-                    Path(BLACKLIST_PATH).write_text(BLACKLIST)
+                    Path(BLACKLIST_PATH).write_text(BLACKLIST, encoding="utf-8")
                 elif f.kind == "udev":
-                    Path(UDEV_RULE_PATH).write_text(UDEV_RULE)
+                    Path(UDEV_RULE_PATH).write_text(UDEV_RULE, encoding="utf-8")
                     user = os.environ.get("FOBGUARD_SERVICE_USER", "fobguard")
                     if self.which("usermod"):
                         self.run(["usermod", "-aG", "plugdev", user])
@@ -470,7 +550,16 @@ def _user() -> str:
 HELPER_UNITS = ("/etc/systemd/system/anankos-fobguard-fix.path", "/lib/systemd/system/anankos-fobguard-fix.path")
 
 
+WINDOWS_HELPER_TASK = r"\Anankos\FobGuard Fix"
+
+
 def helper_installed() -> bool:
+    if os.name == "nt":
+        try:
+            r = subprocess.run(["schtasks", "/Query", "/TN", WINDOWS_HELPER_TASK], capture_output=True, timeout=10)
+            return r.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
     return any(Path(p).exists() for p in HELPER_UNITS)
 
 
@@ -479,7 +568,7 @@ def write_request(state_dir: str, ids: list[str], who: str) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps({"ids": [str(i)[:64] for i in ids][:50], "requested_by": who[:60],
-                               "at": time.time()}))
+                               "at": time.time()}), encoding="utf-8")
     tmp.replace(p)
     return p
 
@@ -487,7 +576,7 @@ def write_request(state_dir: str, ids: list[str], who: str) -> Path:
 def read_result(state_dir: str) -> dict | None:
     p = Path(state_dir) / "fix-result.json"
     try:
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 
@@ -496,7 +585,7 @@ def run_request(cfg: Config | None, state_dir: str, log: Callable[[str], None] =
     """Executed by the root helper: process a pending request from the dashboard."""
     req_p = Path(state_dir) / "fix-request.json"
     try:
-        req = json.loads(req_p.read_text())
+        req = json.loads(req_p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"ok": False, "message": "no valid request"}
     ids = [i for i in req.get("ids", []) if isinstance(i, str)]
@@ -504,6 +593,6 @@ def run_request(cfg: Config | None, state_dir: str, log: Callable[[str], None] =
     results = doc.apply(ids, log=log)
     out = {"finished": time.time(), "requested_by": req.get("requested_by", "?"), "results": results,
            "checks": [c.to_dict() for c in doc.checks()]}
-    (Path(state_dir) / "fix-result.json").write_text(json.dumps(out))
+    (Path(state_dir) / "fix-result.json").write_text(json.dumps(out), encoding="utf-8")
     req_p.unlink(missing_ok=True)
     return out

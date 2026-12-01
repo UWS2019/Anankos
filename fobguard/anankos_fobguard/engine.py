@@ -117,7 +117,7 @@ class Engine:
         p = Path(self.cfg.baseline_path)
         if p.exists():
             try:
-                return Baseline.from_json(json.loads(p.read_text()))
+                return Baseline.from_json(json.loads(p.read_text(encoding="utf-8")))
             except Exception as e:
                 log.warning("could not read baseline %s: %s", p, e)
         return Baseline()

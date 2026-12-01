@@ -181,7 +181,7 @@ def _expand_env(value: Any) -> Any:
 
 
 def load_config(path: str | os.PathLike) -> Config:
-    raw = tomllib.loads(Path(path).read_text())
+    raw = tomllib.loads(Path(path).read_text(encoding="utf-8-sig"))  # Notepad may add a BOM
     raw = _expand_env(raw)  # lets secrets live in env vars: url = "${SLACK_WEBHOOK}"
     cfg = Config()
     site = dict(raw.get("site", {}))

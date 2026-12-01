@@ -17,7 +17,9 @@ from . import __version__
 from .config import AlertConfig, Config, MonitorConfig, SinkConfig, load_config
 
 
-DEFAULT_CONFIG = "/etc/anankos-fobguard/config.toml"
+from .paths import IS_WINDOWS, data_dir, default_config_path, default_env_file, load_env_file
+
+DEFAULT_CONFIG = default_config_path()
 
 
 def _setup_logging(verbose: int) -> None:
@@ -152,7 +154,7 @@ def cmd_analyze(a) -> int:
     if a.json:
         Path(a.json).write_text(json.dumps({
             "detections": [d.to_dict() for d in eng.detections],
-            "incidents": [i.to_dict() for i in eng.correlator.incidents]}, indent=2, default=str))
+            "incidents": [i.to_dict() for i in eng.correlator.incidents]}, indent=2, default=str), encoding="utf-8")
     return 0
 
 
@@ -174,7 +176,7 @@ def cmd_calibrate(a) -> int:
     base = learn_baseline(eng)
     out = Path(a.output or cfg.baseline_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(base.to_json()))
+    out.write_text(json.dumps(base.to_json()), encoding="utf-8")
     print(f"Baseline saved to {out}: {len(base.floors)} noise floors, {len(base.fixed_codes)} fixed-code devices.")
     for name, st in eng.monitors.items():
         rssi = f"{st.max_rssi:.1f} dBFS" if st.packets else "n/a"
@@ -237,7 +239,8 @@ def cmd_doctor(a) -> int:
     for c in fixable:
         print(f"  - {c.title}: {c.fix.description}" + ("  [needs sudo]" if c.fix.needs_root else ""))
     if not a.fix:
-        print("\nRun again with --fix to install (sudo fobguard doctor --fix for system packages).")
+        print("\nRun again with --fix to install" + (" (from an Administrator PowerShell)." if IS_WINDOWS
+              else " (sudo fobguard doctor --fix for system packages)."))
         return 1
     if not a.yes and not a.dry_run:
         if input("\nProceed? [y/N] ").strip().lower() not in ("y", "yes"):
@@ -258,7 +261,11 @@ def cmd_init_config(a) -> int:
         print(f"{dst} exists (use --force to overwrite)", file=sys.stderr)
         return 1
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(resources.files("anankos_fobguard").joinpath("default_config.toml").read_text())
+    text = resources.files("anankos_fobguard").joinpath("default_config.toml").read_text(encoding="utf-8")
+    if IS_WINDOWS:
+        # TOML-friendly forward slashes work fine on Windows
+        text = text.replace("/var/lib/anankos-fobguard", data_dir().as_posix())
+    dst.write_text(text, encoding="utf-8")
     print(f"Wrote {dst}")
     return 0
 
@@ -277,10 +284,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fobguard", description="Anankos FobGuard - passive key fob attack detection")
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("-v", "--verbose", action="count", default=1)
+    p.add_argument("--env-file", default=None,
+                   help="KEY=VALUE secrets file (default: 'env' next to the config file)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     r = sub.add_parser("run", help="monitor live with configured receivers")
-    r.add_argument("-c", "--config", default="/etc/anankos-fobguard/config.toml")
+    r.add_argument("-c", "--config", default=DEFAULT_CONFIG)
     r.set_defaults(fn=cmd_run)
 
     s = sub.add_parser("simulate", help="run a synthetic attack scenario (no radio needed)")
@@ -304,7 +313,7 @@ def build_parser() -> argparse.ArgumentParser:
     an.set_defaults(fn=cmd_analyze)
 
     c = sub.add_parser("calibrate", help="learn noise floors and benign fixed-code devices")
-    c.add_argument("-c", "--config", default="/etc/anankos-fobguard/config.toml")
+    c.add_argument("-c", "--config", default=DEFAULT_CONFIG)
     c.add_argument("--minutes", type=float, default=30)
     c.add_argument("-o", "--output", default=None)
     c.set_defaults(fn=cmd_calibrate)
@@ -327,7 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
     i.set_defaults(fn=cmd_init_config)
 
     k = sub.add_parser("check-config", help="validate a config file")
-    k.add_argument("-c", "--config", default="/etc/anankos-fobguard/config.toml")
+    k.add_argument("-c", "--config", default=DEFAULT_CONFIG)
     k.set_defaults(fn=cmd_check_config)
     return p
 
@@ -335,4 +344,5 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     a = build_parser().parse_args(argv)
     _setup_logging(a.verbose - 1)
+    load_env_file(a.env_file or default_env_file(getattr(a, "config", None) or DEFAULT_CONFIG))
     return int(a.fn(a) or 0)
