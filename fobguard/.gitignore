@@ -8,3 +8,4 @@ dist/
 *.cs16
 *.cf32
 fobguard-baseline.json
+marketing/.build/
