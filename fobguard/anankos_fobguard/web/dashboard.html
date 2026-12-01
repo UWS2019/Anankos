@@ -88,7 +88,7 @@ th{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:
 <header>
   <div class="brand">ANANKOS <b>FOBGUARD</b></div>
   <div class="site" id="site">-</div>
-  <nav class="tabs"><button class="on" data-tab="live">Live</button><button data-tab="hw">Hardware &amp; System</button></nav>
+  <nav class="tabs"><button class="on" data-tab="live">Live</button><button data-tab="names">Lots &amp; Names</button><button data-tab="hw">Hardware &amp; System</button></nav>
   <div class="spacer"></div>
   <span class="pill" id="hours">-</span>
   <span class="pill ok" id="state">MONITORING</span>
@@ -120,6 +120,30 @@ th{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:
       <ul class="feed" id="feed"></ul>
     </section>
   </div>
+</main>
+<main id="names" class="wide" hidden>
+  <section>
+    <h2>Lots &amp; areas</h2>
+    <p class="note" style="margin:0 0 12px">Use the names your team uses: "Lot 3 – Used Cars", "Back lot by service", "Key cabinet, sales office".
+      These names appear on the staff status board, in alerts, and on this dashboard. Leave a box empty to go back to the default.</p>
+    <div class="scroll"><table><thead><tr><th>Area</th><th>Name staff will see</th><th>Sensors in this area</th></tr></thead>
+      <tbody id="zonerows"></tbody></table></div>
+  </section>
+  <section>
+    <h2>Sensors</h2>
+    <p class="note" style="margin:0 0 12px">Give each sensor a name that says where it is, so whoever checks a problem knows which box to look at.</p>
+    <div class="scroll"><table><thead><tr><th>Sensor ID</th><th>Name</th><th>Area</th><th>Listens on</th></tr></thead>
+      <tbody id="sensorrows"></tbody></table></div>
+  </section>
+  <section>
+    <div class="row">
+      <input id="namewho" placeholder="Your name (for the audit log)" style="width:240px">
+      <button class="primary" id="savenames">Save names</button>
+      <button id="resetnames">Undo unsaved changes</button>
+      <span class="kv" id="namemsg"></span>
+    </div>
+    <p class="note">Example of what staff will see: <b id="namepreview"></b></p>
+  </section>
 </main>
 <main id="hw" class="wide" hidden>
   <section>
@@ -176,8 +200,8 @@ function render(st){
 
   document.getElementById("sensors").innerHTML = st.monitors.map(m => `
     <div class="sensor">
-      <div class="n"><span class="dot ${!m.online ? "off" : m.jam_active ? "jam" : ""}"></span>${esc(m.name)}</div>
-      <div class="m">${esc(m.zone)} · ${m.role.toUpperCase()} · ${m.center_mhz.toFixed(3)} MHz</div>
+      <div class="n"><span class="dot ${!m.online ? "off" : m.jam_active ? "jam" : ""}"></span>${esc(m.label || m.name)}</div>
+      <div class="m">${esc(m.zone_label || m.zone)} · ${m.role.toUpperCase()} · ${m.center_mhz.toFixed(3)} MHz</div>
       <div class="m">${!m.online ? "OFFLINE " + esc(m.error) : m.jam_active ? "JAMMING DETECTED" : "floor " + (m.noise_floor_db ?? "-") + " dB"}</div>
       <div class="m">${m.packets} frames decoded</div>
     </div>`).join("") || '<div class="empty">No sensors configured.</div>';
@@ -186,7 +210,7 @@ function render(st){
   document.getElementById("incidents").innerHTML = inc.length ? inc.map(i => `
     <div class="inc ${i.severity}">
       <div class="t"><span class="sev ${i.severity}">${i.severity}</span><span class="title">${esc(i.title)}</span>
-        <span class="meta">#${i.id} · ${esc(i.zone)} · ${fmt(i.opened)}${i.active ? " · ACTIVE" : ""}</span></div>
+        <span class="meta">#${i.id} · ${esc(i.zone_label || i.zone)} · ${fmt(i.opened)}${i.active ? " · ACTIVE" : ""}</span></div>
       ${i.action ? `<div class="act">${esc(i.action)}</div>` : ""}
       <ul>${i.detections.slice(-5).map(d => `<li>${fmt(d.t)} ${esc(d.message)}</li>`).join("")}</ul>
       <div class="row" style="margin-top:8px">
@@ -222,9 +246,9 @@ document.getElementById("sound").onclick = e => { sound = !sound; e.target.textC
 // ---- tabs
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav.tabs button").forEach(x => x.classList.toggle("on", x === b));
-  document.getElementById("live").hidden = b.dataset.tab !== "live";
-  document.getElementById("hw").hidden = b.dataset.tab !== "hw";
+  ["live", "names", "hw"].forEach(t => document.getElementById(t).hidden = b.dataset.tab !== t);
   if (b.dataset.tab === "hw"){ loadHardware(); loadDoctor(); }
+  if (b.dataset.tab === "names") loadNames();
 });
 const post = (u, body) => fetch(q(u), {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})})
   .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
@@ -314,6 +338,46 @@ document.getElementById("mons").addEventListener("click", async e => {
   loadHardware();
 });
 setInterval(() => { if (!document.getElementById("hw").hidden) loadHardware(); }, 5000);
+
+// ---- lots & names
+let namesData = null;
+function nameInput(kind, key, value, placeholder, max){
+  return `<input data-kind="${kind}" data-key="${esc(key)}" value="${esc(value)}" placeholder="${esc(placeholder)}" maxlength="${max}" style="width:100%;min-width:200px">`;
+}
+function renderNames(d){
+  namesData = d;
+  document.getElementById("zonerows").innerHTML = d.zones.map(z => `<tr>
+    <td class="kv">${esc(z.key)}${z.help ? `<br><span style="color:var(--tan)">${esc(z.help)}</span>` : ""}</td>
+    <td>${nameInput("zone", z.key, z.custom ? z.name : "", z.default, d.max_length)}</td>
+    <td class="kv">${z.sensors.map(esc).join(", ") || "-"}</td></tr>`).join("");
+  document.getElementById("sensorrows").innerHTML = d.sensors.map(m => `<tr>
+    <td class="kv">${esc(m.key)}</td>
+    <td>${nameInput("sensor", m.key, m.custom ? m.name : "", m.key, d.max_length)}</td>
+    <td class="kv">${esc(m.zone_name)}</td><td class="kv">${m.role === "lf" ? "key wake-up (LF)" : m.center_mhz.toFixed(2) + " MHz"}</td></tr>`).join("");
+  preview();
+}
+function preview(){
+  if (!namesData) return;
+  const first = document.querySelector('input[data-kind="zone"]');
+  const z = namesData.zones[0];
+  const name = (first && first.value.trim()) || (z && z.default) || "the lot";
+  document.getElementById("namepreview").textContent = `"Look at the cameras for ${name}."`;
+}
+async function loadNames(){
+  const r = await fetch(q("/api/names")); if (r.ok) renderNames(await r.json());
+}
+document.getElementById("names").addEventListener("input", e => { if (e.target.dataset.kind) preview(); });
+document.getElementById("resetnames").onclick = () => namesData && renderNames(namesData);
+document.getElementById("savenames").onclick = async () => {
+  const zones = {}, sensors = {};
+  document.querySelectorAll('#names input[data-kind]').forEach(i => (i.dataset.kind === "zone" ? zones : sensors)[i.dataset.key] = i.value);
+  const msg = document.getElementById("namemsg");
+  try{
+    const r = await post("/api/names", {zones, sensors, by: document.getElementById("namewho").value || "staff"});
+    msg.textContent = r.changes.length ? "Saved: " + r.changes.join("; ") : "No changes.";
+    renderNames(r); refresh();
+  }catch(err){ msg.textContent = "Not saved: " + err.message; }
+};
 
 const feed = document.getElementById("feed");
 function addFeed(html, cls){

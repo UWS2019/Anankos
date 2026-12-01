@@ -24,16 +24,18 @@ COLORS = {Severity.CRITICAL: "#d64545", Severity.HIGH: "#e08a2b", Severity.MEDIU
           Severity.LOW: "#8fbf5a", Severity.INFO: "#8a8d86"}
 
 
-def render_text(cfg: Config, inc: Incident, action: str) -> tuple[str, str]:
+def render_text(cfg: Config, inc: Incident, action: str, naming=None) -> tuple[str, str]:
     tz = cfg.site.tz()
     when = dt.datetime.fromtimestamp(inc.updated, tz).strftime("%Y-%m-%d %H:%M:%S %Z")
-    monitors = sorted({d.monitor for d in inc.detections})
-    zones = sorted({d.zone for d in inc.detections})
+    sensor = naming.sensor if naming else (lambda k: k)
+    zone = naming.zone if naming else (lambda k: k)
+    monitors = sorted({sensor(d.monitor) for d in inc.detections if d.monitor})
+    zones = sorted({zone(d.zone) for d in inc.detections if d.zone})
     subject = f"[{inc.severity.name}] {inc.title} - {cfg.site.name}"
     lines = [
         f"Anankos FobGuard alert - {cfg.site.name}",
         f"{inc.severity.name}: {inc.title}",
-        f"Time: {when}   Zone: {', '.join(zones)}   Sensors: {', '.join(monitors)}",
+        f"Time: {when}   Where: {', '.join(zones)}   Sensors: {', '.join(monitors)}",
         "",
     ]
     for d in inc.detections[-6:]:
@@ -152,7 +154,7 @@ class AlertManager:
         if now < self.suppressed_until and inc.severity < Severity.CRITICAL:
             log.info("alert for incident %s suppressed (%s)", inc.id, self.suppress_reason)
             return False
-        subject, body = render_text(self.cfg, inc, action)
+        subject, body = render_text(self.cfg, inc, action, getattr(self, "naming", None))
         self.sent.append((inc.id, inc.title))
         for s in self.sinks:
             if not s.wants(inc):

@@ -59,7 +59,18 @@ chromium-browser --kiosk --noerrdialogs --disable-infobars --autoplay-policy=no-
   "http://fobguard.local:8742/board?token=YOUR_TOKEN"
 ```
 
-Name your zones the way staff talk about them in the config:
+**Lots & names.** On the dashboard's **Lots & Names** tab, a manager can rename
+every area ("Lot 3 – Used Cars", "Back lot by service") and every sensor
+("Pole by the service exit"). Nothing in the config needs editing. The new
+names appear immediately on the status board, the dashboard and in alerts.
+Changes are saved to `names.json` beside the evidence database, and each one is
+logged with who made it. When an incident spans several areas, the board's
+**Where** names the area with the most serious event first and lists the rest
+under "Also seen".
+
+![Lots & Names tab](docs/screenshots/lots-and-names.png)
+
+You can also set default names in the config:
 
 ```toml
 [site.zone_names]

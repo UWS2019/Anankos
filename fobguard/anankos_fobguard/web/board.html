@@ -78,6 +78,7 @@ body.clear h1{color:var(--green)}
     <div class="label" id="label">Connecting…</div>
     <h1 id="headline">Checking security status</h1>
     <div class="where" id="where" hidden></div>
+    <div class="why" id="also" hidden style="margin-top:-6px"></div>
     <div class="why" id="why"></div>
    </div>
    <div class="todo">
@@ -141,6 +142,7 @@ function render(b){
     $("why").textContent = b.open ? "Watching for car theft. Nothing unusual right now."
                                   : "We're closed. Watching the lot and the key room overnight.";
     $("steps").innerHTML = ""; $("ackrow").hidden = true; $("handled").hidden = true; $("more").hidden = true;
+    $("also").hidden = true;
     return;
   }
   setState(c.state, c.steps.length);
@@ -148,6 +150,7 @@ function render(b){
   $("headline").textContent = c.headline;
   $("where").hidden = !c.where; $("where").textContent = c.where ? "Where: " + c.where.charAt(0).toUpperCase() + c.where.slice(1) : "";
   $("why").textContent = c.why + (c.since ? `  Started ${ago(c.since)}.` : "");
+  $("also").hidden = !c.also; $("also").textContent = c.also ? "Also seen: " + c.also : "";
   $("steps").innerHTML = c.steps.map(s => `<li>${s.replace(/[&<>]/g, x => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[x]))}</li>`).join("");
   const handled = !!c.acknowledged_by;
   $("ackrow").hidden = handled || !c.incident_id;
@@ -173,7 +176,7 @@ function watchdog(){
   if (age > 12){
     setState("unknown", true);
     $("headline").textContent = "This screen lost contact with the security system";
-    $("where").hidden = true; $("why").textContent = "The lot may not be protected right now.";
+    $("where").hidden = true; $("also").hidden = true; $("why").textContent = "The lot may not be protected right now.";
     $("steps").innerHTML = "<li>Tell the manager or IT.</li><li>Check that the security computer is switched on and connected.</li>";
     $("ackrow").hidden = true; $("handled").hidden = true; $("more").hidden = true;
   }

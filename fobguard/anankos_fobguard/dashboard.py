@@ -84,6 +84,8 @@ class Dashboard:
                     from .plain import board
                     with dash.engine._lock:
                         return self._json(200, board(dash.engine))
+                if path == "/api/names":
+                    return self._json(200, dash.engine.names.to_dict())
                 if path == "/api/hardware":
                     return self._json(200, dash.hardware())
                 if path == "/api/doctor":
@@ -120,6 +122,16 @@ class Dashboard:
                             mon, str(body.get("option", "")), who, bool(body.get("force", False))))
                     except AntennaError as e:
                         return self._json(400, {"error": str(e)})
+                if path == "/api/names":
+                    from .names import NameError_
+                    zones, sensors = body.get("zones") or {}, body.get("sensors") or {}
+                    if not isinstance(zones, dict) or not isinstance(sensors, dict):
+                        return self._json(400, {"error": "zones and sensors must be objects"})
+                    try:
+                        changes = dash.engine.rename(zones, sensors, str(body.get("by", "staff"))[:60] or "staff")
+                    except NameError_ as e:
+                        return self._json(400, {"error": str(e)})
+                    return self._json(200, {"changes": changes, **dash.engine.names.to_dict()})
                 if path == "/api/doctor/fix":
                     ids = [str(i) for i in body.get("ids", [])][:50]
                     return self._json(200, dash.request_fix(ids, str(body.get("by", "staff"))))

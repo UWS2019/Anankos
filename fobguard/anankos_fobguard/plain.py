@@ -115,16 +115,32 @@ def describe(inc: Incident, zone_names: dict[str, str]) -> dict:
         p = {"state": state, "headline": "Unusual activity on the lot", "why": "",
              "steps": ["Look at the cameras for {where}.", "Tell the manager on duty."]}
     zones = [z.strip() for z in inc.zone.split(",") if z.strip()]
-    where = " and ".join(dict.fromkeys(zone_label(z, zone_names) for z in zones)) or "the lot"
-    # the outdoor places to check, for steps that already name the key room
-    outside = " and ".join(dict.fromkeys(zone_label(z, zone_names) for z in zones if z != "key_storage")) \
-        or zone_label("lot", zone_names)
+    # most serious place first: rank zones by the worst detection seen there
+    worst: dict[str, int] = {}
+    for d in inc.detections:
+        if d.zone:
+            worst[d.zone] = max(worst.get(d.zone, -1), int(d.severity))
+    zones.sort(key=lambda z: -worst.get(z, -1))
+    # "Where" names only the place(s) of the most serious event, so staff know
+    # where to look first; lesser activity grouped into the incident is "also seen".
+    top = max(worst.values(), default=-1)
+    primary = [z for z in zones if worst.get(z, -1) == top] or zones
+    also = [z for z in zones if z not in primary]
+
+    def join(keys):
+        return " and ".join(dict.fromkeys(zone_label(z, zone_names) for z in keys))
+
+    where = join(primary) or zone_label("lot", zone_names)
+    # outdoor places to check, for steps that already name the key room
+    outside = (join([z for z in primary if z != "key_storage"]) or join([z for z in zones if z != "key_storage"])
+               or zone_label("lot", zone_names))
     return {
         "incident_id": inc.id,
         "state": p["state"],
         "headline": p["headline"],
         "why": p["why"],
         "where": where,
+        "also": ", ".join(dict.fromkeys(zone_label(z, zone_names) for z in also)),
         "steps": [s.format(where=where, outside=outside) for s in p["steps"]],
         "since": inc.opened,
         "updated": inc.updated,
@@ -136,7 +152,8 @@ def describe(inc: Incident, zone_names: dict[str, str]) -> dict:
 def board(engine) -> dict:
     """The single thing the status board shows, plus sensor health."""
     cfg = engine.cfg
-    names = cfg.site.zone_names
+    naming = getattr(engine, "names", None)
+    names = naming.mapping() if naming else cfg.site.zone_names
     now_stream = engine.now or time.time()
     active = [i for i in engine.correlator.incidents
               if now_stream - i.updated <= engine.correlator.window and i.severity >= Severity.MEDIUM]
@@ -149,8 +166,11 @@ def board(engine) -> dict:
     top = items[0] if items else None
     state = top["state"] if top else (PROBLEM if offline else CLEAR)
     if top is None and offline:
+        st0 = engine.monitors[offline[0]]
+        where = naming.zone(st0.cfg.zone) if naming else zone_label(st0.cfg.zone, names)
         top = {"incident_id": None, "state": PROBLEM, "headline": "A security sensor stopped working",
-               "why": "Part of the lot is not being watched until it is fixed.", "where": "",
+               "why": f"{(naming.sensor(offline[0]) if naming else offline[0])} is offline, so {where} "
+                      "is not being watched until it is fixed.", "where": where,
                "steps": ["Tell the manager or IT.",
                          "Check that the sensor box has power and its cables are plugged in."],
                "since": None, "updated": None, "acknowledged_by": None, "acknowledged_at": None}

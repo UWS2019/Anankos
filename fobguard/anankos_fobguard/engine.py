@@ -105,6 +105,9 @@ class Engine:
         from .antenna import AntennaManager
         state = Path(cfg.storage_path).parent / "antenna-state.json" if store is not None else None
         self.antennas = AntennaManager(self, str(state) if state else None)
+        from .names import Naming
+        self.names = Naming(cfg, str(Path(cfg.storage_path).parent / "names.json") if store is not None else None)
+        self.alerts.naming = self.names
         self.detections: list[Detection] = []
         self.packets_seen = 0
         self._stop = threading.Event()
@@ -223,6 +226,18 @@ class Engine:
             self.emit("incident", inc.to_dict(with_detections=False))
             return inc
 
+    def rename(self, zones: dict | None, sensors: dict | None, who: str) -> list[str]:
+        """Rename lots/areas and sensors; audit-logged."""
+        changes = self.names.update(zones, sensors)
+        if changes:
+            t = self.now or time.time()
+            first = next(iter(self.monitors.values()), None)
+            with self._lock:
+                self._handle_detection(Detection(
+                    "names_changed", Severity.INFO, t, first.cfg.name if first else "", "",
+                    f"{'; '.join(changes)} (by {who[:60]}).", {"changes": changes, "by": who[:60]}))
+        return changes
+
     def status(self) -> dict:
         now = time.time()
         mons = []
@@ -230,6 +245,7 @@ class Engine:
             s = st.dsp.stats
             mons.append({
                 "name": st.cfg.name, "zone": st.cfg.zone, "role": st.cfg.role,
+                "label": self.names.sensor(st.cfg.name), "zone_label": self.names.zone(st.cfg.zone),
                 "center_mhz": st.cfg.center_freq / 1e6, "online": st.online, "error": st.error,
                 "noise_floor_db": None if s.noise_floor_db != s.noise_floor_db else round(s.noise_floor_db, 1),
                 "jam_active": s.jam_active, "bursts": s.bursts, "packets": st.packets,
@@ -241,6 +257,7 @@ class Engine:
             "packets_seen": self.packets_seen,
             "suppressed_until": self.alerts.suppressed_until, "suppress_reason": self.alerts.suppress_reason,
             "incidents": [dict(i.to_dict(with_detections=True), action=self.correlator.action_for(i),
+                               zone_label=self.names.zones_text(i.zone),
                                active=((self.now or time.time()) - i.updated) <= self.correlator.window)
                           for i in self.correlator.incidents[-50:]][::-1],
         }
