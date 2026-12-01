@@ -177,3 +177,25 @@ The slides explain *what* each trick does, not *how to perform it*. Keep the cap
 4. "They reach a key through your wall." A diagram: key, then wall, then relay device, then car.
 5. "They guess, hundreds of times a minute." A diagram of rows of different codes.
 6. "FobGuard hears all four." A TV showing a theft alert, with a "Request a briefing" button.
+
+---
+
+## 09 · Teaser video (34 s) · `video/fobguard-teaser-vertical.mp4` (9:16) · `video/fobguard-teaser-square.mp4` (1:1)
+
+Use the vertical cut for Instagram Reels, TikTok, YouTube Shorts and stories. Use the square cut for LinkedIn, Facebook and X feeds. The soundtrack is synthesised in `build_video.py` (original, royalty-free); swap in licensed music if you prefer. The video makes sense with the sound off.
+
+**Storyline:** 2:13 AM on a quiet lot → "Thieves don't need your keys. They need your signal." → the 4 radio tricks → "FobGuard hears it." (theft alert) → raw radio feed becomes plain English → a staff member taps "I'm on it" → "Green means go home." → end card with "Request a briefing".
+
+**Reels / TikTok / Shorts**
+> 2:13 AM. Lot's closed. Someone's out there with a radio. 📡
+> FobGuard hears it, and tells your team exactly what to do.
+> #DealershipSecurity #CarDealer #CarTheft #RFSecurity #Anankos
+
+**LinkedIn**
+> Car theft from dealer lots has gone quiet: no glass, no alarm, just radio signals.
+>
+> 34 seconds on how Anankos FobGuard picks up those signals and turns them into a plain-English alert your team can act on.
+>
+> Passive, receive-only and running on-site. Request a briefing: [link]
+
+**Alt text / description:** An animated walkthrough. A quiet night signal turns into jamming. Four slides explain signal blocking, copy and replay, relay, and code scanning. A TV in the dealership office flashes "Someone may be trying to steal a car" with three steps, a staff member taps "I'm on it", the screen returns to green "All clear", and the video ends on the Anankos FobGuard logo with "Request a briefing". The demo data is simulated.
