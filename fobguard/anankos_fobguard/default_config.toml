@@ -109,6 +109,9 @@ history_hours = 24
 [alerts]
 min_severity = "medium"
 incident_window_seconds = 180
+false_alarm_budget = 10          # per month; shown on the dashboard
+# Text / phone-call alerts are set up after installation on the dashboard
+# (Alerts & Reports tab) with the dealership's own Twilio account.
 
 [[alerts.sink]]
 type = "console"

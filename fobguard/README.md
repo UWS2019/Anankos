@@ -80,6 +80,54 @@ key_storage = "the key room"
 
 ---
 
+## Alerts, crew mode and police reports
+
+**Text and phone-call alerts (the dealership's own Twilio account).** After
+installation, a manager opens **Alerts & Reports** and enters the Twilio
+Account SID, Auth Token and sending number, plus two contacts. The defaults
+are:
+
+1. Right away: a text to the **security office** (or the after-hours person).
+2. After **3 minutes** with no reply: an automated **phone call** to the same person.
+3. After **6 minutes**: a text **and** a call to the **general manager**.
+
+The chain stops as soon as someone replies **OK** to the text or taps **I'm on
+it** on the board or dashboard; everyone already contacted is then told who is
+handling it. Texts and calls go out **after hours only** by default, and
+"Send test text" / "Place test call" confirm the setup. FobGuard checks Twilio
+for replies itself, so nothing on the dealership network has to be exposed to
+the internet. Every text, call, reply and failure is written to the incident
+timeline. The Auth Token is never shown again after saving; it's stored in
+`notifications.json`, which only administrators and the service account can
+read.
+
+**After-hours crew mode.** Porters, detailers and cleaners tap **"After-hours
+crew? Tap here"** on the status board, or use the dashboard, and choose how
+long they'll be working. While crew mode is on, normal key and remote use
+(including taking keys from the key room) is logged without alerting. **Attacks
+still alert**: signal blocking, copied or replayed codes, and code scanning.
+Crew mode switches itself off when the time runs out, and every start and end
+is logged with a name.
+
+**False-alarm tracking.** Each incident has **Real** / **False alarm**
+buttons. The dashboard counts false alarms per month against a limit
+(`[alerts] false_alarm_budget`, default 10) so thresholds can be tuned.
+
+**Police evidence package.** Every incident gets a case number in
+**YYYYMMDD** format: the local date, with `-2`, `-3`… for further incidents
+the same day. **Police report** on the dashboard downloads a ZIP containing:
+
+* **`Case_<n>_Report.pdf`:** a summary, what was observed in plain English, the full timeline (including texts, calls and who acknowledged), the decoded radio frames, file hashes, log-integrity verification, method and limitations, and a ruled **chain-of-custody form** with the receiving officer's verification fields.
+* **`timeline.csv` and `raw_rf_frames.csv`:** every event and every decoded radio frame from 5 minutes before to 5 minutes after the incident, including full pulse-timing data.
+* **`evidence/*.cf32`:** the **raw radio recordings** of the attack signals, captured automatically at detection time. Each has a `.json` describing its sample rate, frequency, time and SHA-256. They open in GNU Radio, Inspectrum or Universal Radio Hacker, or in `fobguard analyze`.
+* **`ledger.jsonl`:** entries from FobGuard's **hash-chained log**. Each entry includes the SHA-256 of the one before it, so editing, inserting or deleting anything breaks the chain, and the report states whether verification passed.
+* **`MANIFEST.txt` and `README.txt`:** SHA-256 of every file, with instructions for verifying them.
+
+Each download is itself recorded in the log, with the staff member's name and
+the package's SHA-256.
+
+[Sample report (simulated data)](docs/samples/SAMPLE-police-report.pdf)
+
 ## What it detects
 
 | Attack | How FobGuard recognises it | Severity |

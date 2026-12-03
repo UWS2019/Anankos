@@ -143,17 +143,9 @@ class AlertManager:
             if cls is None:
                 raise ValueError(f"unknown alert sink type {sc.type!r}")
             self.sinks.append(cls(cfg, sc))
-        self.suppressed_until = 0.0
-        self.suppress_reason = ""
         self.sent: list[tuple[int, str]] = []
 
-    def suppress(self, until: float, reason: str) -> None:
-        self.suppressed_until, self.suppress_reason = until, reason
-
     def dispatch(self, inc: Incident, action: str, now: float, background: bool = True) -> bool:
-        if now < self.suppressed_until and inc.severity < Severity.CRITICAL:
-            log.info("alert for incident %s suppressed (%s)", inc.id, self.suppress_reason)
-            return False
         subject, body = render_text(self.cfg, inc, action, getattr(self, "naming", None))
         self.sent.append((inc.id, inc.title))
         for s in self.sinks:

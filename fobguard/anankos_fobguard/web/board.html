@@ -68,10 +68,25 @@ body.clear h1{color:var(--green)}
   <div class="top">
     <span class="brand">LOT SECURITY</span><span id="site"></span>
     <span class="spacer"></span>
+    <span class="pill" id="crewpill" hidden></span>
+    <button class="ghost" id="crewbtn" hidden style="font-size:clamp(14px,1.3vw,20px);padding:8px 14px">After-hours crew? Tap here</button>
     <span class="pill" id="hours" hidden></span>
     <button class="ghost" id="sound" style="font-size:clamp(14px,1.3vw,20px);padding:8px 14px">Turn on alarm sound</button>
   </div>
 
+  <div id="crewform" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.75);display:grid;place-items:center;z-index:5">
+    <div style="background:#161815;border:2px solid #4e5540;border-radius:16px;padding:32px;max-width:640px;width:calc(100% - 32px)">
+      <div class="label" style="color:var(--green)">After-hours crew</div>
+      <p class="why" style="color:var(--fg);margin:12px 0 20px">While your crew works, normal key and remote use won't set off alarms.
+        Real attacks still alert, and everything is still recorded.</p>
+      <div class="act" style="flex-direction:column;align-items:stretch">
+        <input id="crewname" placeholder="Your name" maxlength="40" style="width:100%">
+        <select id="crewhrs" style="font:600 clamp(18px,1.8vw,28px) var(--sans);padding:14px;border-radius:12px;background:rgba(0,0,0,.25);color:var(--fg);border:2px solid rgba(255,255,255,.4)">
+          <option value="1">For 1 hour</option><option value="2" selected>For 2 hours</option><option value="4">For 4 hours</option><option value="8">For 8 hours</option></select>
+        <div class="act"><button id="crewgo">Start</button><button class="ghost" id="crewcancel">Cancel</button></div>
+      </div>
+    </div>
+  </div>
   <main id="main">
    <div class="lead">
     <svg class="icon" id="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
@@ -130,6 +145,10 @@ function setState(st, hasSteps){
 
 function render(b){
   $("site").textContent = "· " + b.site;
+  const crew = b.crew;
+  $("crewpill").hidden = !crew;
+  if (crew) $("crewpill").textContent = `Crew on site: ${crew.by} until ${new Date(crew.until * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}`;
+  $("crewbtn").hidden = !!crew || b.open;
   $("hours").hidden = false; $("hours").textContent = b.open ? "OPEN" : "CLOSED";
   const okAll = b.sensors_online === b.sensors_total;
   $("sensors").innerHTML = `<span class="${okAll ? "ok" : "bad"}">●</span> ${b.sensors_online} of ${b.sensors_total} sensors working`;
@@ -199,8 +218,20 @@ $("ack").onclick = async () => {
   try { localStorage.setItem("fg-name", who); } catch (e) {}
   if (!cur || !cur.incident_id) return;
   await fetch(q(`/api/incidents/${cur.incident_id}/ack`), {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({by: who})}).catch(() => {});
+    body: JSON.stringify({by: who, via: "status board"})}).catch(() => {});
   poll();
+};
+
+// after-hours crew
+$("crewbtn").onclick = () => { $("crewname").value = $("name").value; $("crewform").hidden = false; $("crewname").focus(); };
+$("crewcancel").onclick = () => { $("crewform").hidden = true; };
+$("crewgo").onclick = async () => {
+  const who = $("crewname").value.trim();
+  if (!who){ $("crewname").focus(); $("crewname").placeholder = "Type your name first"; return; }
+  try { localStorage.setItem("fg-name", who); } catch (e) {}
+  await fetch(q("/api/crew"), {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({by: who, hours: +$("crewhrs").value, note: "set on status board"})}).catch(() => {});
+  $("crewform").hidden = true; poll();
 };
 
 // keep a wall-mounted screen awake where the browser allows it

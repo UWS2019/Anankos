@@ -51,6 +51,8 @@ h2{font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color
 button{font:500 12px var(--sans);background:transparent;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px 10px;cursor:pointer}
 button:hover{border-color:var(--green)}
 button.primary{background:var(--green);color:#111;border-color:var(--green)}
+a.btnlink{font:500 12px var(--sans);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px 10px;text-decoration:none}
+a.btnlink:hover{border-color:var(--green)}
 .feed{font:12px var(--mono);max-height:420px;overflow:auto;margin:0;padding:0;list-style:none}
 .feed li{padding:3px 0;border-bottom:1px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
 .feed li.det{color:var(--text)}
@@ -82,13 +84,16 @@ th{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:
 .st.ok{color:var(--green)} .st.missing{color:var(--crit)} .st.warn{color:var(--high)} .st.manual{color:var(--tan)} .st.skip{color:var(--muted)}
 .note{font-size:13px;color:var(--muted);margin:8px 0 0}
 .scroll{overflow-x:auto}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px 16px}
+.formgrid label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+.formgrid input,.formgrid select{font-size:14px;color:var(--text)}
 </style>
 </head>
 <body>
 <header>
   <div class="brand">ANANKOS <b>FOBGUARD</b></div>
   <div class="site" id="site">-</div>
-  <nav class="tabs"><button class="on" data-tab="live">Live</button><button data-tab="names">Lots &amp; Names</button><button data-tab="hw">Hardware &amp; System</button></nav>
+  <nav class="tabs"><button class="on" data-tab="live">Live</button><button data-tab="alerts">Alerts &amp; Reports</button><button data-tab="names">Lots &amp; Names</button><button data-tab="hw">Hardware &amp; System</button></nav>
   <div class="spacer"></div>
   <span class="pill" id="hours">-</span>
   <span class="pill ok" id="state">MONITORING</span>
@@ -98,6 +103,10 @@ th{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:
   <div class="stack">
     <section>
       <h2>Incidents</h2>
+      <div class="row" style="margin:-4px 0 12px">
+        <input id="myname" placeholder="Your name (used when you acknowledge or mark incidents)" style="flex:1;min-width:200px">
+        <span class="kv" id="fastat"></span>
+      </div>
       <div id="incidents"><div class="empty">No incidents. The lot looks normal.</div></div>
     </section>
   </div>
@@ -107,19 +116,67 @@ th{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:
       <div class="sensors" id="sensors"></div>
     </section>
     <section>
-      <h2>Mute non-critical alerts</h2>
-      <div class="row">
-        <select id="mins"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="0">Unmute</option></select>
-        <input id="reason" placeholder="Reason (e.g. after-hours delivery)" style="flex:1;min-width:140px">
-        <button id="mute">Apply</button>
+      <h2>After-hours crew</h2>
+      <div id="crewon" hidden>
+        <div style="font-weight:600" id="crewtext"></div>
+        <p class="note" style="margin:6px 0 10px">Normal key and remote use is logged without alerts. Attacks (signal blocking, copied codes, code scanning) still alert.</p>
+        <button id="crewend">End crew mode</button>
       </div>
-      <div class="meta" id="muted" style="margin-top:6px;font:12px var(--mono);color:var(--muted)"></div>
+      <div id="crewoff">
+        <div class="row">
+          <input id="crewnote" placeholder="Who / why (e.g. detail crew, porter)" style="flex:1;min-width:140px">
+          <select id="crewhours"><option value="1">1 hour</option><option value="2" selected>2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option><option value="12">12 hours</option></select>
+          <button id="crewstart">Crew on site</button>
+        </div>
+        <p class="note" style="margin:6px 0 0">Stops normal after-hours key use from alerting while a crew works. Everything is still logged, and attacks still alert.</p>
+      </div>
     </section>
     <section>
       <h2>Live RF activity</h2>
       <ul class="feed" id="feed"></ul>
     </section>
   </div>
+</main>
+<main id="alerts" class="wide" hidden>
+  <section>
+    <h2>Text &amp; phone-call alerts</h2>
+    <p class="note" style="margin:0 0 12px">Uses the dealership's own <b>Twilio</b> account (twilio.com: create an account, buy a phone number, then copy the
+      Account SID and Auth Token from the Twilio console). Texts cost about a cent; calls a few cents a minute.</p>
+    <div class="formgrid">
+      <label>Twilio Account SID<input id="tw_sid" placeholder="AC..." autocomplete="off"></label>
+      <label>Twilio Auth Token<input id="tw_tok" type="password" placeholder="(saved - leave blank to keep)" autocomplete="new-password"></label>
+      <label>Twilio phone number (sends the alerts)<input id="tw_from" placeholder="+15551234567"></label>
+      <span></span>
+      <label>First contact - name<input id="c1_name" placeholder="Security office"></label>
+      <label>First contact - mobile<input id="c1_phone" placeholder="+15551234567"></label>
+      <label>Backup contact - name<input id="c2_name" placeholder="General manager"></label>
+      <label>Backup contact - mobile<input id="c2_phone" placeholder="+15551234567"></label>
+      <label>Call the first contact if nobody replies within
+        <select id="callmin"><option>2</option><option selected>3</option><option>5</option><option>10</option></select></label>
+      <label>Then call the backup after a further
+        <select id="backmin"><option>2</option><option selected>3</option><option>5</option><option>10</option></select></label>
+      <label>Send texts and calls
+        <select id="when"><option value="after_hours">After hours only</option><option value="always">Day and night</option></select></label>
+      <label>For
+        <select id="minsev"><option value="high">Security alerts (theft attempts)</option><option value="critical">Only the most serious</option><option value="medium">Everything, incl. after-hours key use</option></select></label>
+    </div>
+    <label class="row" style="margin:12px 0"><input type="checkbox" id="nt_on" style="width:auto"> <b>Text &amp; call alerts are ON</b></label>
+    <ol class="note" id="ntsteps" style="margin:0 0 12px;padding-left:18px"></ol>
+    <div class="row">
+      <button class="primary" id="ntsave">Save</button>
+      <button id="nttest_sms">Send test text</button>
+      <button id="nttest_call">Place test call</button>
+      <span class="kv" id="ntmsg"></span>
+    </div>
+  </section>
+  <section>
+    <h2>Incident history &amp; police reports</h2>
+    <p class="note" style="margin:0 0 10px">The police report is a ZIP with a PDF report (case number, timeline, chain-of-custody form), the raw radio data and
+      recordings, and SHA-256 fingerprints of every file. Each download is recorded in the tamper-evident log under your name.</p>
+    <div class="kv" id="hist_fa" style="margin-bottom:8px"></div>
+    <div class="scroll"><table><thead><tr><th>Case</th><th>When</th><th>What</th><th>Where</th><th>Handled by</th><th>Verdict</th><th></th></tr></thead>
+      <tbody id="histrows"></tbody></table></div>
+  </section>
 </main>
 <main id="names" class="wide" hidden>
   <section>
@@ -215,38 +272,49 @@ function render(st){
       <ul>${i.detections.slice(-5).map(d => `<li>${fmt(d.t)} ${esc(d.message)}</li>`).join("")}</ul>
       <div class="row" style="margin-top:8px">
         ${i.acknowledged_by ? `<span class="meta">Acknowledged by ${esc(i.acknowledged_by)} at ${fmt(i.acknowledged_at)}</span>`
-          : `<input placeholder="Your name" id="who${i.id}" style="width:140px"><button class="primary" data-ack="${i.id}">Acknowledge</button>`}
+          : `<button class="primary" data-ack="${i.id}">Acknowledge</button>`}
+        <span class="spacer" style="flex:1"></span>
+        ${i.verdict ? `<span class="meta">Marked: ${i.verdict === "false_alarm" ? "false alarm" : i.verdict === "real" ? "real incident" : "drill"} by ${esc(i.verdict_by)}</span>`
+          : `<button data-verdict="real" data-id="${i.id}">Real</button><button data-verdict="false_alarm" data-id="${i.id}">False alarm</button>`}
+        <a class="btnlink" href="${q(`/api/incidents/${i.id}/report?by=`) + encodeURIComponent(myName())}" data-report="${i.id}">Police report${i.case_number ? " · case " + esc(i.case_number) : ""}</a>
       </div>
     </div>`).join("") : '<div class="empty">No incidents. The lot looks normal.</div>';
 
-  const mu = document.getElementById("muted");
-  mu.textContent = st.suppressed_until * 1000 > Date.now()
-    ? `Muted until ${fmt(st.suppressed_until)}${st.suppress_reason ? " - " + st.suppress_reason : ""}. Critical alerts still sound.` : "";
+  const c = st.crew;
+  document.getElementById("crewon").hidden = !c; document.getElementById("crewoff").hidden = !!c;
+  if (c) document.getElementById("crewtext").textContent = `Crew on site: ${c.by}${c.note ? " (" + c.note + ")" : ""}, until ${new Date(c.until * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})} (${c.remaining_min} min left)`;
+  const fa = st.false_alarms;
+  if (fa) document.getElementById("fastat").innerHTML = `False alarms in ${esc(fa.month)}: <b style="color:${fa.false_alarms > fa.limit ? "var(--crit)" : "var(--green)"}">${fa.false_alarms}</b> of ${fa.limit} allowed`;
 }
 
 async function refresh(){
   try{ const r = await fetch(q("/api/status")); if (r.ok) render(await r.json()); }catch(e){}
 }
 
+function myName(){ const el = document.getElementById("myname"); return (el && el.value.trim()) || "staff"; }
+try { document.getElementById("myname").value = localStorage.getItem("fg-name") || ""; } catch (e) {}
+document.getElementById("myname").addEventListener("change", e => { try { localStorage.setItem("fg-name", e.target.value.trim()); } catch (x) {} refresh(); });
+const jpost = (u, body) => fetch(q(u), {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
 document.addEventListener("click", async e => {
-  const id = e.target.dataset && e.target.dataset.ack;
-  if (id){
-    const who = (document.getElementById("who" + id) || {}).value || "staff";
-    await fetch(q(`/api/incidents/${id}/ack`), {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({by: who})});
-    refresh();
+  const t = e.target, d = t.dataset || {};
+  if (d.ack){ await jpost(`/api/incidents/${d.ack}/ack`, {by: myName()}); refresh(); }
+  if (d.verdict){
+    if (d.verdict === "false_alarm" && !confirm("Mark this incident as a false alarm?")) return;
+    await jpost(`/api/incidents/${d.id}/verdict`, {verdict: d.verdict, by: myName()}); refresh();
   }
+  if (d.report && myName() === "staff"){ e.preventDefault(); alert("Type your name at the top of Incidents first; it goes on the chain-of-custody form."); }
 });
-document.getElementById("mute").onclick = async () => {
-  await fetch(q("/api/suppress"), {method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({minutes: +document.getElementById("mins").value, reason: document.getElementById("reason").value})});
-  refresh();
+document.getElementById("crewstart").onclick = async () => {
+  await jpost("/api/crew", {by: myName(), hours: +document.getElementById("crewhours").value, note: document.getElementById("crewnote").value}); refresh();
 };
+document.getElementById("crewend").onclick = async () => { await jpost("/api/crew/end", {by: myName()}); refresh(); };
 document.getElementById("sound").onclick = e => { sound = !sound; e.target.textContent = "Sound: " + (sound ? "on" : "off"); if (sound) beep(); };
 
 // ---- tabs
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav.tabs button").forEach(x => x.classList.toggle("on", x === b));
-  ["live", "names", "hw"].forEach(t => document.getElementById(t).hidden = b.dataset.tab !== t);
+  ["live", "alerts", "names", "hw"].forEach(t => document.getElementById(t).hidden = b.dataset.tab !== t);
+  if (b.dataset.tab === "alerts"){ loadNotify(); loadHistory(); }
   if (b.dataset.tab === "hw"){ loadHardware(); loadDoctor(); }
   if (b.dataset.tab === "names") loadNames();
 });
@@ -338,6 +406,43 @@ document.getElementById("mons").addEventListener("click", async e => {
   loadHardware();
 });
 setInterval(() => { if (!document.getElementById("hw").hidden) loadHardware(); }, 5000);
+
+// ---- alerts & reports
+const $v = id => document.getElementById(id);
+async function loadNotify(){
+  const r = await fetch(q("/api/notifications")); if (!r.ok) return; const s = await r.json();
+  $v("tw_sid").value = s.twilio.account_sid || ""; $v("tw_from").value = s.twilio.from_number || "";
+  $v("tw_tok").value = ""; $v("tw_tok").placeholder = s.twilio.auth_token_set ? "(saved - leave blank to keep)" : "Auth Token";
+  $v("c1_name").value = s.contacts.primary.name; $v("c1_phone").value = s.contacts.primary.phone;
+  $v("c2_name").value = s.contacts.backup.name; $v("c2_phone").value = s.contacts.backup.phone;
+  $v("callmin").value = s.call_after_min; $v("backmin").value = s.backup_after_min;
+  $v("when").value = s.when; $v("minsev").value = s.min_severity; $v("nt_on").checked = s.enabled;
+  $v("ntsteps").innerHTML = s.steps.map(x => `<li>${esc(x)}</li>`).join("");
+}
+$v("ntsave").onclick = async () => {
+  const settings = {enabled: $v("nt_on").checked, when: $v("when").value, min_severity: $v("minsev").value,
+    call_after_min: +$v("callmin").value, backup_after_min: +$v("backmin").value,
+    twilio: {account_sid: $v("tw_sid").value.trim(), auth_token: $v("tw_tok").value.trim(), from_number: $v("tw_from").value.trim()},
+    contacts: {primary: {name: $v("c1_name").value, phone: $v("c1_phone").value}, backup: {name: $v("c2_name").value, phone: $v("c2_phone").value}}};
+  const r = await jpost("/api/notifications", {settings, by: myName()}); const j = await r.json();
+  $v("ntmsg").textContent = r.ok ? "Saved." : "Not saved: " + j.error; if (r.ok) loadNotify();
+};
+for (const kind of ["sms", "call"]) $v("nttest_" + kind).onclick = async () => {
+  $v("ntmsg").textContent = "Sending...";
+  const r = await jpost("/api/notifications/test", {kind, by: myName()}); const j = await r.json();
+  $v("ntmsg").textContent = r.ok ? j.message : "Failed: " + j.error;
+};
+async function loadHistory(){
+  const r = await fetch(q("/api/history")); if (!r.ok) return; const h = await r.json(); const fa = h.false_alarms;
+  $v("hist_fa").textContent = `${fa.month}: ${fa.real} real, ${fa.false_alarms} false alarm(s) (limit ${fa.limit}), ${fa.unreviewed} not reviewed yet.`;
+  const vd = {real: "Real", false_alarm: "False alarm", drill: "Drill"};
+  $v("histrows").innerHTML = h.incidents.filter(i => i.severity !== "info").map(i => `<tr>
+    <td class="kv">${esc(i.case_number || "-")}</td><td class="kv">${fmt(i.opened)}<br>${new Date(i.opened * 1000).toLocaleDateString()}</td>
+    <td>${esc(i.title)}</td><td>${esc(i.zone_label || i.zone)}</td><td>${esc(i.acknowledged_by || "-")}</td>
+    <td>${esc(vd[i.verdict] || "-")}</td>
+    <td><a class="btnlink" data-report="${i.id}" href="${q(`/api/incidents/${i.id}/report?by=`) + encodeURIComponent(myName())}">Police report</a></td></tr>`).join("")
+    || `<tr><td colspan="7" class="kv">No incidents recorded yet.</td></tr>`;
+}
 
 // ---- lots & names
 let namesData = null;

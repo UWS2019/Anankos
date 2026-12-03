@@ -128,6 +128,10 @@ class Incident:
     acknowledged_by: str | None = None
     acknowledged_at: float | None = None
     alerted_severity: Severity | None = None
+    case_number: str | None = None         # YYYYMMDD[-n], for law enforcement
+    verdict: str | None = None             # "real" | "false_alarm" | "drill"
+    verdict_by: str | None = None
+    verdict_at: float | None = None
     alerted_rank: int | None = None          # PATTERNS index last alerted (lower = more specific)
 
     @property
@@ -146,6 +150,9 @@ class Incident:
             "detection_count": len(self.detections),
             "acknowledged_by": self.acknowledged_by,
             "acknowledged_at": self.acknowledged_at,
+            "case_number": self.case_number,
+            "verdict": self.verdict,
+            "verdict_by": self.verdict_by,
         }
         if with_detections:
             out["detections"] = [d.to_dict() for d in self.detections]

@@ -182,5 +182,6 @@ def board(engine) -> dict:
         "more": max(0, len(items) - 1),
         "sensors_total": total,
         "sensors_online": total - len(offline),
+        "crew": engine.crew_status() if hasattr(engine, "crew_status") else None,
         "server_time": time.time(),
     }

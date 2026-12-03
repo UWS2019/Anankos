@@ -95,6 +95,7 @@ class AlertConfig:
     min_severity: str = "medium"
     cooldown_seconds: float = 300.0
     incident_window_seconds: float = 180.0
+    false_alarm_budget: int = 10            # per month; above this, tune thresholds
     sinks: list[SinkConfig] = field(default_factory=lambda: [SinkConfig("console")])
 
 

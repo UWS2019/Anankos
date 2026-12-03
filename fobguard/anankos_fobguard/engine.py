@@ -81,6 +81,15 @@ class MonitorState:
     stream_recent: list = None  # type: ignore[assignment]
     max_rssi: float = -200.0
     source: object = None
+    recent_iq: object = None        # deque of (t0, iq) - last ~1 s, for evidence capture
+
+
+# Detections whose raw radio signal is saved as evidence for law enforcement.
+EVIDENCE_KINDS = {"jamming", "fob_during_jam", "replay", "rollback", "bruteforce",
+                  "stored_key_responding", "lf_interrogation"}
+# Normal when a crew is working after hours: logged, but never alerts.
+CREW_EXPECTED = {"after_hours_activity", "stored_key_responding"}
+EVIDENCE_CAP_BYTES = 64 * 1024 * 1024
 
 
 class Engine:
@@ -102,11 +111,20 @@ class Engine:
                 st.dsp.import_floor(fl)
             self.monitors[m.name] = st
         self.listeners: list[Callable[[str, dict], None]] = []
+        self.crew: dict | None = None
+        self.notifier = None            # created below, after names
+        self._cur_burst = None
+        self._evidence_bytes: dict[int, int] = {}
+        self._evidence_bursts: set[tuple[int, int]] = set()
+        self.data_dir = Path(cfg.storage_path).parent if store is not None else None
         from .antenna import AntennaManager
         state = Path(cfg.storage_path).parent / "antenna-state.json" if store is not None else None
         self.antennas = AntennaManager(self, str(state) if state else None)
         from .names import Naming
         self.names = Naming(cfg, str(Path(cfg.storage_path).parent / "names.json") if store is not None else None)
+        from .notify import Notifier
+        self.notifier = Notifier(self, str(Path(cfg.storage_path).parent / "notifications.json")
+                                 if store is not None else None)
         self.alerts.naming = self.names
         self.detections: list[Detection] = []
         self.packets_seen = 0
@@ -138,9 +156,14 @@ class Engine:
         st = self.monitors[name]
         bursts, jams = st.dsp.process(iq, t0)
         st.last_t = t0
+        if st.recent_iq is None:
+            from collections import deque
+            st.recent_iq = deque(maxlen=8)
+        st.recent_iq.append((t0, iq))
         with self._lock:
             self.now = max(self.now, t0)
             for j in jams:
+                self._cur_burst = (st, None)
                 self._handle_jam(j)
             rssis: list[float] = []
             for b in bursts:
@@ -148,6 +171,7 @@ class Engine:
                 rssis += [p.rssi_dbfs for p in pkts]
                 if b.continuous:
                     pkts = self._dedupe_stream(st, pkts)
+                self._cur_burst = (st, b)
                 for p in pkts:
                     st.packets += 1
                     st.max_rssi = max(st.max_rssi, p.rssi_dbfs)
@@ -155,6 +179,7 @@ class Engine:
                     # not a fob pressed under jamming
                     self._handle_packet(p, b.during_jam and not b.continuous)
             self._check_saturation(st, t0)
+            self._cur_burst = None
         self.antennas.record(st, t0, iq.size / st.dsp.fs, sum(1 for b in bursts if not b.continuous), rssis)
 
     def _dedupe_stream(self, st: MonitorState, pkts: list[Packet]) -> list[Packet]:
@@ -195,47 +220,206 @@ class Engine:
         for d in self.detectors.on_packet(p, during_jam):
             self._handle_detection(d)
 
+    def _crew_active(self, t: float) -> bool:
+        return self.crew is not None and self.crew["start"] <= t <= self.crew["until"]
+
     def _handle_detection(self, d: Detection) -> None:
+        if d.kind in CREW_EXPECTED and self._crew_active(d.t):
+            # crew on site: normal fob/key use is logged, but never alerts
+            d.severity = Severity.INFO
+            d.details["crew_on_site"] = self.crew["by"]
+            d.message = f"(Crew on site: {self.crew['by']}) {d.message}"
         self.detections.append(d)
         if len(self.detections) > 5000:
             self.detections = self.detections[-2500:]
         inc, alert = self.correlator.add(d)
         log.info("detection %s %s %s: %s", d.kind, d.severity.name, d.monitor, d.message)
+        if inc is not None and inc.case_number is None:
+            inc.case_number = self._case_number(inc.opened)
         if self.store:
             if inc:
-                self.store.incident(inc)
+                self.store.incident(inc, d.t)
             self.store.detection(d, inc.id if inc else None)
+            if inc is not None and d.kind in EVIDENCE_KINDS:
+                self._save_evidence(inc, d)
             self.store.commit()
         self.emit("detection", d.to_dict())
         if inc is not None:
             self.emit("incident", inc.to_dict(with_detections=False))
             if alert:
-                # muting is set in wall-clock time by staff, so compare with the wall clock
                 self.alerts.dispatch(inc, self.correlator.action_for(inc), time.time())
+                if self.notifier is not None:
+                    self.notifier.on_alert(inc)
 
-    def acknowledge(self, incident_id: int, who: str) -> Incident | None:
+    # -- case numbers & evidence -------------------------------------------------
+    def _case_number(self, t: float) -> str:
+        import datetime as dt
+        day = dt.datetime.fromtimestamp(t, self.cfg.site.tz()).strftime("%Y%m%d")
+        if self.store:
+            return self.store.next_case_number(day)
+        n = sum(1 for i in self.correlator.incidents if (i.case_number or "").split("-")[0] == day)
+        return day if n == 0 else f"{day}-{n + 1}"
+
+    def evidence_dir(self, inc: Incident) -> Path | None:
+        if self.data_dir is None:
+            return None
+        return self.data_dir / "evidence" / (inc.case_number or f"incident-{inc.id}")
+
+    def _save_evidence(self, inc: Incident, d: Detection) -> None:
+        """Save the raw radio signal behind an attack detection (complex64 IQ)."""
+        import hashlib
+        import numpy as np
+        cur = self._cur_burst
+        if cur is None:
+            return
+        st, b = cur
+        key = (inc.id, id(b) if b is not None else int(d.t))
+        if key in self._evidence_bursts:
+            return
+        if b is not None:
+            iq, t0 = b.iq, b.t
+        elif st.recent_iq:
+            t0 = st.recent_iq[0][0]
+            iq = np.concatenate([x for _, x in st.recent_iq])
+        else:
+            return
+        data = np.asarray(iq, dtype=np.complex64).tobytes()
+        if self._evidence_bytes.get(inc.id, 0) + len(data) > EVIDENCE_CAP_BYTES:
+            return
+        folder = self.evidence_dir(inc)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            import datetime as dt
+            stamp = dt.datetime.fromtimestamp(t0, self.cfg.site.tz()).strftime("%H%M%S")
+            base = f"{stamp}_{st.cfg.name}_{d.kind}"
+            (folder / f"{base}.cf32").write_bytes(data)
+            meta = {"format": "cf32 (complex64, little-endian, interleaved I/Q float32)",
+                    "sample_rate_hz": st.dsp.fs, "center_freq_hz": st.dsp.fc,
+                    "signal_offset_hz": getattr(b, "f_off", None), "start_time_unix": t0,
+                    "sensor": st.cfg.name, "zone": st.cfg.zone, "detection": d.kind, "detection_id": d.id,
+                    "case_number": inc.case_number, "samples": len(data) // 8,
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                    "replay_with": f"fobguard analyze {base}.cf32 --freq {st.dsp.fc / 1e6:.4f} "
+                                   f"--rate {st.dsp.fs:.0f} --format cf32"}
+            (folder / f"{base}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+            self._evidence_bursts.add(key)
+            self._evidence_bytes[inc.id] = self._evidence_bytes.get(inc.id, 0) + len(data)
+            self.store.log("evidence_file", d.t, {"case_number": inc.case_number, "file": f"{base}.cf32",
+                                                 "sha256": meta["sha256"], "bytes": len(data)})
+        except OSError as e:
+            log.error("could not save RF evidence: %s", e)
+
+    # -- crew mode ---------------------------------------------------------------
+    def start_crew(self, who: str, hours: float, note: str = "") -> dict:
+        hours = max(0.25, min(12.0, float(hours)))
+        start = self.now or time.time()
+        self.crew = {"by": (who or "crew")[:60], "start": start, "until": start + hours * 3600,
+                     "note": (note or "")[:120], "set_at": time.time()}
+        self._audit("crew_mode", f"After-hours crew on site: {self.crew['by']} for {hours:g} h"
+                    + (f" ({self.crew['note']})" if self.crew["note"] else "")
+                    + ". Normal fob use is logged without alerts; attacks still alert.", dict(self.crew))
+        return self.crew
+
+    def end_crew(self, who: str) -> None:
+        if self.crew is not None:
+            self._audit("crew_mode", f"After-hours crew mode ended by {who[:60] or 'staff'}.",
+                        {"ended_by": who[:60]})
+        self.crew = None
+
+    def crew_status(self) -> dict | None:
+        now = self.now or time.time()
+        if self.crew is None or now > self.crew["until"]:
+            return None
+        return {**self.crew, "remaining_min": round((self.crew["until"] - now) / 60)}
+
+    def _audit(self, kind: str, message: str, details: dict) -> None:
+        """Record an administrative event (settings, names, crew mode) in the
+        tamper-evident log. Deliberately NOT attached to any incident, so it
+        never shows up in an incident timeline or police report by accident."""
+        t = self.now or time.time()
+        d = Detection(kind, Severity.INFO, t, "", "", message, details)
+        with self._lock:
+            self.detections.append(d)
+            if self.store:
+                self.store.detection(d, None)
+                self.store.commit()
+            self.emit("detection", d.to_dict())
+
+    def acknowledge(self, incident_id: int, who: str, via: str = "dashboard") -> Incident | None:
         with self._lock:
             inc = self.correlator.get(incident_id)
             if inc is None:
                 return None
+            if inc.acknowledged_by:
+                return inc
             inc.acknowledged_by = who[:80] or "staff"
             inc.acknowledged_at = time.time()
+            t = max(self.now or 0.0, inc.updated)
+            d = Detection("acknowledged", Severity.INFO, t, "", inc.zone,
+                          f"{inc.acknowledged_by} is handling this (via {via}).", {"by": inc.acknowledged_by, "via": via})
+            inc.detections.append(d)
             if self.store:
-                self.store.incident(inc)
+                self.store.incident(inc, t)
+                self.store.detection(d, inc.id)
+                self.store.commit()
+            self.emit("incident", inc.to_dict(with_detections=False))
+        if self.notifier is not None:
+            self.notifier.on_ack(inc)
+        return inc
+
+    def incident_note(self, inc: Incident, kind: str, message: str, details: dict) -> None:
+        """Record an informational event on a specific incident's timeline."""
+        with self._lock:
+            t = max(self.now or 0.0, inc.updated)
+            d = Detection(kind, Severity.INFO, t, "", inc.zone, message, details)
+            inc.detections.append(d)
+            if self.store:
+                self.store.detection(d, inc.id)
+                self.store.commit()
+            self.emit("detection", d.to_dict())
+
+    VERDICTS = {"real": "Real incident", "false_alarm": "False alarm", "drill": "Drill / test"}
+
+    def set_verdict(self, incident_id: int, verdict: str, who: str) -> Incident | None:
+        if verdict not in self.VERDICTS:
+            raise ValueError("verdict must be one of: " + ", ".join(self.VERDICTS))
+        with self._lock:
+            inc = self.correlator.get(incident_id)
+            if inc is None:
+                return None
+            inc.verdict, inc.verdict_by, inc.verdict_at = verdict, (who or "staff")[:60], time.time()
+            t = max(self.now or 0.0, inc.updated)
+            d = Detection("verdict", Severity.INFO, t, "", inc.zone,
+                          f"Marked as: {self.VERDICTS[verdict]} by {inc.verdict_by}.", {"verdict": verdict})
+            inc.detections.append(d)
+            if self.store:
+                self.store.incident(inc, t)
+                self.store.detection(d, inc.id)
                 self.store.commit()
             self.emit("incident", inc.to_dict(with_detections=False))
             return inc
+
+    def false_alarm_stats(self) -> dict:
+        import datetime as dt
+        now = dt.datetime.fromtimestamp(time.time(), self.cfg.site.tz())
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
+        if self.store:
+            counts = self.store.verdict_counts(month_start)
+        else:
+            counts = {}
+            for i in self.correlator.incidents:
+                if i.opened >= month_start:
+                    counts[i.verdict or "unreviewed"] = counts.get(i.verdict or "unreviewed", 0) + 1
+        return {"month": now.strftime("%B %Y"), "false_alarms": counts.get("false_alarm", 0),
+                "real": counts.get("real", 0), "unreviewed": counts.get("unreviewed", 0),
+                "limit": self.cfg.alerts.false_alarm_budget}
 
     def rename(self, zones: dict | None, sensors: dict | None, who: str) -> list[str]:
         """Rename lots/areas and sensors; audit-logged."""
         changes = self.names.update(zones, sensors)
         if changes:
-            t = self.now or time.time()
-            first = next(iter(self.monitors.values()), None)
-            with self._lock:
-                self._handle_detection(Detection(
-                    "names_changed", Severity.INFO, t, first.cfg.name if first else "", "",
-                    f"{'; '.join(changes)} (by {who[:60]}).", {"changes": changes, "by": who[:60]}))
+            self._audit("names_changed", f"{'; '.join(changes)} (by {who[:60]}).",
+                        {"changes": changes, "by": who[:60]})
         return changes
 
     def status(self) -> dict:
@@ -255,7 +439,8 @@ class Engine:
         return {
             "site": self.cfg.site.name, "open": self.cfg.site.is_open(now), "monitors": mons,
             "packets_seen": self.packets_seen,
-            "suppressed_until": self.alerts.suppressed_until, "suppress_reason": self.alerts.suppress_reason,
+            "crew": self.crew_status(), "false_alarms": self.false_alarm_stats(),
+            "notifications": self.notifier.summary() if self.notifier is not None else None,
             "incidents": [dict(i.to_dict(with_detections=True), action=self.correlator.action_for(i),
                                zone_label=self.names.zones_text(i.zone),
                                active=((self.now or time.time()) - i.updated) <= self.correlator.window)
@@ -313,6 +498,7 @@ class Engine:
                                     name=f"reader-{n}") for n, st in self.monitors.items()]
         for t in threads:
             t.start()
+        self.notifier.start()
         last_watchdog = time.time()
         try:
             while not self._stop.is_set():
@@ -351,6 +537,8 @@ class Engine:
 
     def stop(self) -> None:
         self._stop.set()
+        if self.notifier is not None:
+            self.notifier.stop()
 
 
 def learn_baseline(engine: Engine, packets: Iterable[Packet] | None = None) -> Baseline:

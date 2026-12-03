@@ -93,6 +93,33 @@ class Dashboard:
                     return self._json(200, dash.doctor(fresh))
                 if path == "/healthz":
                     return self._json(200, {"ok": True})
+                if path == "/api/notifications":
+                    return self._json(200, dash.engine.notifier.public_settings())
+                if path == "/api/history":
+                    store = dash.engine.store
+                    rows = store.recent_incidents(200) if store else \
+                        [i.to_dict(False) for i in dash.engine.correlator.incidents[::-1]]
+                    for r in rows:
+                        r["zone_label"] = dash.engine.names.zones_text(r.get("zone") or "")
+                    return self._json(200, {"incidents": rows, "false_alarms": dash.engine.false_alarm_stats()})
+                m = re.fullmatch(r"/api/incidents/(\d+)/report", path)
+                if m:
+                    from .report import ReportError, build_case_package
+                    q = parse_qs(urlparse(self.path).query)
+                    try:
+                        r = build_case_package(dash.engine, int(m.group(1)), q.get("by", ["staff"])[0][:60])
+                    except ReportError as e:
+                        return self._json(400, {"error": str(e)})
+                    data = Path(r["zip_path"]).read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Disposition", f'attachment; filename="{r["zip_name"]}"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("X-Package-SHA256", r["zip_sha256"])
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 self._json(404, {"error": "not found"})
 
             def do_POST(self):
@@ -106,7 +133,8 @@ class Dashboard:
                     return self._json(400, {"error": "bad json"})
                 m = re.fullmatch(r"/api/incidents/(\d+)/ack", path)
                 if m:
-                    inc = dash.engine.acknowledge(int(m.group(1)), str(body.get("by", "staff")))
+                    inc = dash.engine.acknowledge(int(m.group(1)), str(body.get("by", "staff")),
+                                                  via=str(body.get("via", "dashboard"))[:30])
                     return self._json(200 if inc else 404, inc.to_dict(False) if inc else {"error": "no such incident"})
                 m = re.fullmatch(r"/api/monitors/([\w.-]+)/antenna(/check|/sweep)?", path)
                 if m:
@@ -135,12 +163,36 @@ class Dashboard:
                 if path == "/api/doctor/fix":
                     ids = [str(i) for i in body.get("ids", [])][:50]
                     return self._json(200, dash.request_fix(ids, str(body.get("by", "staff"))))
-                if path == "/api/suppress":
-                    minutes = max(0.0, min(240.0, float(body.get("minutes", 0))))
-                    reason = str(body.get("reason", ""))[:200]
-                    dash.engine.alerts.suppress(time.time() + minutes * 60, reason)
-                    log.warning("non-critical alerts suppressed for %.0f min: %s", minutes, reason)
-                    return self._json(200, {"suppressed_until": dash.engine.alerts.suppressed_until})
+                who = str(body.get("by", "staff"))[:60] or "staff"
+                if path == "/api/crew":
+                    try:
+                        crew = dash.engine.start_crew(who, float(body.get("hours", 2)), str(body.get("note", "")))
+                    except (TypeError, ValueError):
+                        return self._json(400, {"error": "hours must be a number"})
+                    return self._json(200, {"crew": dash.engine.crew_status() or crew})
+                if path == "/api/crew/end":
+                    dash.engine.end_crew(who)
+                    return self._json(200, {"crew": None})
+                m = re.fullmatch(r"/api/incidents/(\d+)/verdict", path)
+                if m:
+                    try:
+                        inc = dash.engine.set_verdict(int(m.group(1)), str(body.get("verdict", "")), who)
+                    except ValueError as e:
+                        return self._json(400, {"error": str(e)})
+                    return self._json(200 if inc else 404, inc.to_dict(False) if inc else {"error": "no such incident"})
+                if path == "/api/notifications":
+                    from .notify import NotifyError
+                    try:
+                        return self._json(200, dash.engine.notifier.update(body.get("settings") or {}, who))
+                    except (NotifyError, ValueError, KeyError, TypeError) as e:
+                        return self._json(400, {"error": str(e)})
+                if path == "/api/notifications/test":
+                    from .notify import NotifyError
+                    try:
+                        msg = dash.engine.notifier.send_test("call" if body.get("kind") == "call" else "sms", who)
+                    except NotifyError as e:
+                        return self._json(400, {"error": str(e)})
+                    return self._json(200, {"message": msg})
                 self._json(404, {"error": "not found"})
 
             def _sse(self):

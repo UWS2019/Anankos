@@ -1,0 +1,15 @@
+{
+  "format": "cf32 (complex64, little-endian, interleaved I/Q float32)",
+  "sample_rate_hz": 1024000.0,
+  "center_freq_hz": 315250000.0,
+  "signal_offset_hz": 60000.0,
+  "start_time_unix": 1795615219.0,
+  "sensor": "rec",
+  "zone": "lot",
+  "detection": "replay",
+  "detection_id": 90,
+  "case_number": "20261125",
+  "samples": 318464,
+  "sha256": "e9076f5a2b43163e0bff5ea94c9e85ff063d95e5a1a4fa30c8548eaf93f37643",
+  "replay_with": "fobguard analyze 140019_rec_replay.cf32 --freq 315.2500 --rate 1024000 --format cf32"
+}
