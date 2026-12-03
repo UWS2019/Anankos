@@ -116,14 +116,14 @@ class Engine:
         self._cur_burst = None
         self._evidence_bytes: dict[int, int] = {}
         self._evidence_bursts: set[tuple[int, int]] = set()
-        self.data_dir = Path(cfg.storage_path).parent if store is not None else None
+        self.data_dir = Path(store.path).resolve().parent if store is not None else None
         from .antenna import AntennaManager
-        state = Path(cfg.storage_path).parent / "antenna-state.json" if store is not None else None
+        state = Path(store.path).resolve().parent / "antenna-state.json" if store is not None else None
         self.antennas = AntennaManager(self, str(state) if state else None)
         from .names import Naming
-        self.names = Naming(cfg, str(Path(cfg.storage_path).parent / "names.json") if store is not None else None)
+        self.names = Naming(cfg, str(Path(store.path).resolve().parent / "names.json") if store is not None else None)
         from .notify import Notifier
-        self.notifier = Notifier(self, str(Path(cfg.storage_path).parent / "notifications.json")
+        self.notifier = Notifier(self, str(Path(store.path).resolve().parent / "notifications.json")
                                  if store is not None else None)
         self.alerts.naming = self.names
         self.detections: list[Detection] = []

@@ -32,7 +32,7 @@ class Dashboard:
         self.engine = engine
         self.token = token
         self.config_path = config_path
-        self.state_dir = str(Path(engine.cfg.storage_path).parent)
+        self.state_dir = str(engine.data_dir or Path(engine.cfg.storage_path).parent)
         self._doctor_cache: tuple[float, dict] | None = None
         self.clients: list[queue.Queue] = []
         self.lock = threading.Lock()

@@ -355,3 +355,16 @@ def test_settings_changes_never_land_in_incident_timelines(tmp_path):
     assert rows and all(r["incident_id"] is None for r in rows)
     assert eng.store.verify_ledger()["ok"]
 
+
+
+def test_data_files_live_next_to_the_database_in_use(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cfg = Config()
+    cfg.alerts = AlertConfig(sinks=[])
+    cfg.monitors = [MonitorConfig(name="lot-315", source="sim", zone="lot")]   # storage_path left default
+    (tmp_path / "db").mkdir()
+    eng = Engine(cfg, store=Store(str(tmp_path / "db" / "x.db")), baseline=Baseline())
+    feed(eng, "replay", CLOSED)
+    assert eng.data_dir == (tmp_path / "db").resolve()
+    assert list((tmp_path / "db" / "evidence").rglob("*.cf32"))
+    assert not (tmp_path / "evidence").exists()
