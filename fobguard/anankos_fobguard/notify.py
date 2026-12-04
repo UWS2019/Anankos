@@ -269,7 +269,7 @@ class Notifier:
         sms = (f"FOBGUARD ALERT - {site}: {d['headline']}. Where: {d['where']}.{case} "
                "Do not approach anyone. Reply OK if you are handling it.")
         say = (f"This is FobGuard at {site}. Security alert. {d['headline']}. Location: {d['where']}. "
-               "Do not approach anyone. Check the cameras, and call 9 1 1 if you see someone at a car. "
+               "Do not approach anyone alone. Send security to check, and call 9 1 1 if you see someone at a car. "
                "To confirm you are handling this, reply OK to the text message.")
         if inc.drill:
             sms = "DRILL - NOT A REAL INCIDENT. " + sms.replace("Do not approach anyone. ", "") \

@@ -37,7 +37,7 @@ def test_rename_areas_and_sensors_everywhere(tmp_path):
     # status board speaks the dealership's language
     b = board(eng)
     assert b["current"]["where"].startswith("Lot 3 – Used Cars")
-    assert "Look at the cameras for Lot 3 – Used Cars" in " ".join(b["current"]["steps"])
+    assert "Send security to check Lot 3 – Used Cars" in " ".join(b["current"]["steps"])
     # dashboard
     st = eng.status()
     lot = next(m for m in st["monitors"] if m["name"] == "lot-315")

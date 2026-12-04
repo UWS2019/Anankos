@@ -42,7 +42,7 @@ radio:
   each zone), and the next three things to do. There's no jargon, and an
   automated test enforces that.
 * **Safety first:** every theft alert starts with *"Do not go outside or approach
-  anyone"*. Staff are told to use the cameras and call the manager or 911,
+  anyone"*. Staff are told to send security to check and call the manager or 911,
   never to intervene.
 * **"I'm on it":** a staff member taps it with their name. The board then shows
   who is handling the incident, and the red flashing stops. The action is

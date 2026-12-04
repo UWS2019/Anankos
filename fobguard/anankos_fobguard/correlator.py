@@ -37,7 +37,7 @@ PATTERNS: list[tuple[set[str], str, Severity, str]] = [
     ({"sensor_offline"}, "RF sensor offline", Severity.HIGH,
      "Coverage is down. Check power/USB to the sensor; tampering is possible."),
     ({"after_hours_activity"}, "After-hours key fob activity", Severity.MEDIUM,
-     "Fob use while closed. If no staff are on site, check cameras/lot."),
+     "Fob use while closed. If no staff are on site, have security check the lot."),
     ({"receiver_saturation"}, "Strong transmitter near sensor", Severity.MEDIUM,
      "A powerful transmitter is next to a sensor; check what is nearby."),
     ({"fixed_code_repeat"}, "Fixed-code device activity", Severity.LOW,

@@ -4,8 +4,8 @@ Everything here is written for someone who doesn't know what a frequency is.
 Rules for the wording:
 
 * Say what is happening, where, and the next 2-3 things to do.
-* Never ask staff to approach or confront anyone. Stay inside, use cameras,
-  call the manager or 911.
+* Never ask staff to approach or confront anyone. Stay inside, send
+  security to check, call the manager or 911. (No cameras are assumed.)
 * No jargon: no "jamming", "RollJam", "RSSI", "MHz".
 """
 
@@ -21,7 +21,7 @@ CLEAR, CHECK, ALERT, PROBLEM = "clear", "check", "alert", "problem"
 
 THEFT_STEPS = [
     "Do not go outside or approach anyone.",
-    "Look at the cameras for {where}.",
+    "Send security to check {where}.",
     "Call the manager on duty. If you see someone at a car, call 911.",
 ]
 
@@ -39,7 +39,7 @@ PLAIN: dict[str, dict] = {
         "state": ALERT, "headline": "Someone may be copying a key from the key room",
         "why": "A device outside is reaching a stored key so a car thinks the key is nearby.",
         "steps": ["Do not go outside or approach anyone.",
-                  "Look at the cameras around the key room and {outside}.",
+                  "Send security to check the key room and {outside}.",
                   "Call the manager on duty. If you see someone at a car, call 911."]},
     "Replayed key fob code": {
         "state": ALERT, "headline": "A copied car-remote signal was used",
@@ -49,38 +49,38 @@ PLAIN: dict[str, dict] = {
         "state": ALERT, "headline": "Someone may be trying to break into a car",
         "why": "A device is trying hundreds of car-remote codes very fast.",
         "steps": ["Do not go outside or approach anyone.",
-                  "Look at the cameras for {where}. Look for someone holding a small device or sitting in a parked car.",
+                  "Send security to check {where}. Watch for someone holding a small device or sitting in a parked car.",
                   "Call the manager on duty. If you see someone at a car, call 911."]},
     "Stored key transmitting after hours": {
         "state": ALERT, "headline": "A key in the key room is being contacted",
         "why": "Keys in storage should be silent at night. Something is talking to one.",
         "steps": ["Do not go outside or approach anyone.",
-                  "Look at the cameras around the key room and {outside}.",
+                  "Send security to check the key room and {outside}.",
                   "Call the manager on duty."]},
     "Jamming while a fob was used": {
         "state": ALERT, "headline": "Car remotes are being blocked",
         "why": "Someone pressed lock while the signal was blocked. That car may still be UNLOCKED.",
         "steps": ["Do not go outside alone.",
-                  "Look at the cameras for {where}.",
+                  "Send security to check {where}.",
                   "Tell the manager. When it is safe, a manager should check that cars locked in the "
                   "last few minutes are really locked."]},
     "Key fob band jammed": {
         "state": ALERT, "headline": "Car remotes are being blocked",
         "why": "Something is stopping car remotes from working. Cars may not lock.",
         "steps": ["Do not go outside alone.",
-                  "Look at the cameras for {where}. Look for unfamiliar vehicles or people.",
+                  "Send security to check {where}. Watch for unfamiliar vehicles or people.",
                   "Tell the manager on duty."]},
     "Key wake-up signals after hours": {
         "state": ALERT, "headline": "Someone may be probing cars or keys",
         "why": "Signals that wake up car keys were picked up while we are closed.",
         "steps": ["Do not go outside or approach anyone.",
-                  "Look at the cameras for {where}.",
+                  "Send security to check {where}.",
                   "Call the manager on duty."]},
     "After-hours key fob activity": {
         "state": CHECK, "headline": "A car remote was used after closing",
         "why": "This is fine if staff are still on site.",
         "steps": ["If staff are on site, no action is needed. Tap \"I'm on it\".",
-                  "If nobody should be here, look at the cameras for {where}.",
+                  "If nobody should be here, send security to check {where}.",
                   "Tell the manager on duty if anything looks wrong."]},
     "RF sensor offline": {
         "state": PROBLEM, "headline": "A security sensor stopped working",
@@ -90,7 +90,7 @@ PLAIN: dict[str, dict] = {
     "Strong transmitter near sensor": {
         "state": CHECK, "headline": "Something near a sensor is interfering",
         "why": "A strong radio is very close to one of the sensors.",
-        "steps": ["Look at the cameras for {where}.",
+        "steps": ["Send security to check {where}.",
                   "If nothing looks wrong, tell IT when convenient."]},
 }
 
@@ -113,7 +113,7 @@ def describe(inc: Incident, zone_names: dict[str, str]) -> dict:
     if p is None:          # unknown pattern: fall back to severity
         state = ALERT if inc.severity >= Severity.HIGH else CHECK
         p = {"state": state, "headline": "Unusual activity on the lot", "why": "",
-             "steps": ["Look at the cameras for {where}.", "Tell the manager on duty."]}
+             "steps": ["Send security to check {where}.", "Tell the manager on duty."]}
     zones = [z.strip() for z in inc.zone.split(",") if z.strip()]
     # most serious place first: rank zones by the worst detection seen there
     worst: dict[str, int] = {}

@@ -5,75 +5,117 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lot Security Status</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;650;700;800&display=swap" rel="stylesheet">
 <style>
 :root{
-  --ink:#0b0c0a; --white:#f5f4ef; --muted:#b3b5ae; --green:#8fbf5a; --tan:#c9b48a;
-  --red:#b3261e; --red-deep:#5c0f0b; --amber:#e08a2b; --amber-deep:#3d2608; --slate:#2e312c;
-  --bg:var(--ink); --fg:var(--white); --accent:var(--green);
+  --ink:#05070a; --white:#f4f6f2; --muted:#b6bcb5; --green:#8fd16a; --tan:#d9c08f; --amber:#ffa63d; --red:#ff5a4e;
+  --fg:var(--white); --accent:var(--green); --tint:120,196,98;
   --sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);overflow-x:hidden;transition:background .4s}
+body{margin:0;background:var(--ink);color:var(--fg);font-family:var(--sans);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:-25vmax;z-index:-1;pointer-events:none;filter:blur(30px);transition:background .6s;
+  background:
+    radial-gradient(45vmax 38vmax at 18% 22%,rgba(var(--tint),.42),transparent 70%),
+    radial-gradient(40vmax 34vmax at 85% 80%,rgba(var(--tint),.28),transparent 70%),
+    radial-gradient(30vmax 26vmax at 80% 10%,rgba(90,110,255,.12),transparent 70%)}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.3;
+  background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);
+  background-size:64px 64px;mask-image:radial-gradient(ellipse at 50% 40%,#000 30%,transparent 80%)}
 .wrap{min-height:100vh;display:flex;flex-direction:column;padding:clamp(16px,3vw,48px)}
-.top{display:flex;align-items:center;gap:16px;font-size:clamp(14px,1.4vw,22px);color:var(--muted);flex-wrap:wrap}
-.top .brand{letter-spacing:.2em;font-weight:600;color:var(--fg)}
+.top{display:flex;align-items:center;gap:14px;font-size:clamp(14px,1.3vw,20px);color:var(--muted);flex-wrap:wrap}
+.top .brand{display:flex;align-items:center;gap:12px;letter-spacing:.22em;font-weight:700;color:var(--fg)}
 .top .spacer{flex:1}
-.pill{border:2px solid currentColor;border-radius:999px;padding:4px 14px;font-weight:600}
+.pill,button.ghost{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:9px 18px;font-weight:600;color:var(--fg);
+  border:1px solid rgba(255,255,255,.22);background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 24px -10px rgba(0,0,0,.7);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 main{flex:1;display:grid;align-content:center;gap:clamp(20px,3vw,56px);padding:clamp(16px,2.5vw,36px) 0}
 .lead,.todo{display:flex;flex-direction:column;gap:clamp(10px,1.4vw,24px);min-width:0}
-/* wide screens (wall TV): what's happening on the left, what to do on the right, no scrolling */
 @media (min-width:1100px) and (min-aspect-ratio:4/3){
   main.has-steps{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center}
   main.has-steps h1{font-size:clamp(40px,4.6vw,96px)}
 }
-.icon{width:clamp(64px,7vw,128px);height:clamp(64px,7vw,128px)}
-.label{font-size:clamp(16px,1.8vw,28px);font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--accent)}
-h1{margin:0;font-size:clamp(40px,7vw,120px);line-height:1.02;font-weight:800;letter-spacing:-.02em;max-width:18ch}
-.where{font-size:clamp(22px,3vw,48px);font-weight:600}
-.why{font-size:clamp(18px,2vw,32px);color:var(--muted);max-width:42ch}
-ol{margin:0;padding:0;list-style:none;display:grid;gap:clamp(10px,1.4vw,22px);counter-reset:s;max-width:1100px}
-ol li{counter-increment:s;display:flex;gap:18px;align-items:flex-start;font-size:clamp(20px,2.1vw,38px);font-weight:600;line-height:1.25}
-ol li::before{content:counter(s);flex:none;width:1.6em;height:1.6em;border-radius:50%;background:var(--fg);color:var(--bg);
-  display:grid;place-items:center;font-size:.85em;font-weight:800}
+/* glass state tile */
+.statetile{position:relative;display:grid;place-items:center;width:clamp(84px,8.5vw,150px);height:clamp(84px,8.5vw,150px);
+  border-radius:28%;
+  background:radial-gradient(120% 90% at 30% 0%,rgba(255,255,255,.6),rgba(255,255,255,0) 50%),
+    linear-gradient(155deg,rgba(var(--tint),1),rgba(var(--tint),.45) 60%,rgba(var(--tint),.75));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 0 -2px 0 rgba(0,0,0,.25),inset 0 0 0 1px rgba(255,255,255,.2),
+    0 20px 60px -10px rgba(var(--tint),.7),0 4px 14px rgba(0,0,0,.4)}
+.statetile::after{content:"";position:absolute;inset:2px;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,0) 45%)}
+.icon{width:56%;height:56%;position:relative;z-index:1;color:#fff!important;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.label{font-size:clamp(15px,1.6vw,26px);font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
+h1{margin:0;font-size:clamp(40px,7vw,120px);line-height:1.02;font-weight:800;letter-spacing:-.035em;max-width:18ch;
+  text-shadow:0 2px 30px rgba(0,0,0,.25)}
+.where{font-size:clamp(22px,3vw,48px);font-weight:650;letter-spacing:-.015em}
+.why{font-size:clamp(18px,2vw,32px);color:var(--muted);max-width:42ch;line-height:1.35}
+/* steps as glass cards */
+ol{margin:0;padding:0;list-style:none;display:grid;gap:clamp(10px,1.2vw,18px);counter-reset:s;max-width:1100px}
+ol li{counter-increment:s;display:flex;gap:18px;align-items:center;font-size:clamp(20px,2vw,36px);font-weight:600;line-height:1.25;
+  padding:clamp(12px,1.2vw,20px) clamp(14px,1.4vw,24px);border-radius:clamp(14px,1.4vw,24px);
+  background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 14px 40px -18px rgba(0,0,0,.8);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+ol li::before{content:counter(s);flex:none;width:1.7em;height:1.7em;border-radius:30%;display:grid;place-items:center;font-size:.8em;font-weight:800;
+  color:#fff;background:radial-gradient(120% 90% at 30% 0%,rgba(255,255,255,.55),rgba(255,255,255,0) 50%),linear-gradient(155deg,rgba(var(--tint),1),rgba(var(--tint),.5));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 16px -4px rgba(var(--tint),.7)}
 .act{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:clamp(8px,1vw,16px)}
-.act input{font:600 clamp(18px,1.8vw,28px) var(--sans);padding:14px 18px;border-radius:12px;border:2px solid rgba(255,255,255,.4);
-  background:rgba(0,0,0,.25);color:var(--fg);min-width:0;width:min(360px,100%)}
-.act input::placeholder{color:rgba(255,255,255,.6)}
-button{font:800 clamp(18px,1.8vw,28px) var(--sans);padding:14px 26px;border-radius:12px;border:none;cursor:pointer;
-  background:var(--fg);color:var(--bg)}
-button.ghost{background:transparent;color:var(--fg);border:2px solid rgba(255,255,255,.4);font-weight:600}
-.handled{font-size:clamp(20px,2.2vw,36px);font-weight:600;display:flex;align-items:center;gap:12px}
+.act input,.act select{font:600 clamp(18px,1.7vw,26px) var(--sans);padding:14px 18px;border-radius:16px;color:var(--fg);min-width:0;
+  width:min(360px,100%);border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);box-shadow:inset 0 1px 3px rgba(0,0,0,.4);outline:none}
+.act input:focus{border-color:rgba(255,255,255,.6)}
+.act input::placeholder{color:rgba(255,255,255,.55)}
+button{font:800 clamp(18px,1.7vw,26px) var(--sans);padding:14px 28px;border-radius:16px;border:1px solid rgba(255,255,255,.7);cursor:pointer;
+  color:#0b0d0b;background:linear-gradient(180deg,#ffffff,#dfe4dc);box-shadow:inset 0 1px 0 #fff,0 12px 30px -10px rgba(0,0,0,.7)}
+button.ghost{font-size:clamp(14px,1.2vw,19px)}
+.handled{font-size:clamp(20px,2.2vw,34px);font-weight:650;display:flex;align-items:center;gap:12px;
+  padding:12px 18px;border-radius:16px;background:rgba(143,209,106,.14);border:1px solid rgba(143,209,106,.4);width:max-content;max-width:100%}
 .more{font-size:clamp(16px,1.6vw,26px);color:var(--muted)}
-.bottom{display:flex;gap:24px;flex-wrap:wrap;font-size:clamp(14px,1.4vw,22px);color:var(--muted);align-items:center}
+.bottom{display:flex;gap:14px;flex-wrap:wrap;font-size:clamp(14px,1.3vw,20px);color:var(--muted);align-items:center}
+.bottom>span{padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.bottom>span:empty{display:none}
 .bottom .ok{color:var(--green)} .bottom .bad{color:var(--amber)}
-.clock{font-variant-numeric:tabular-nums;font-weight:600;color:var(--fg)}
-
+.clock{font-variant-numeric:tabular-nums;font-weight:700;color:var(--fg)}
 /* states */
-body.clear{--bg:var(--ink);--accent:var(--green)}
-body.check{--bg:var(--amber-deep);--accent:var(--amber)}
-body.problem{--bg:#26241d;--accent:var(--tan)}
-body.unknown{--bg:#3a3c38;--accent:var(--white)}
-body.alert{--bg:var(--red-deep);--accent:#ffb4ab}
-body.alert.fresh .wrap{animation:flash 1.2s ease-in-out infinite}
-@keyframes flash{0%,100%{box-shadow:inset 0 0 0 0 var(--red)}50%{box-shadow:inset 0 0 0 clamp(10px,1.4vw,22px) var(--red)}}
-@media (prefers-reduced-motion: reduce){body.alert.fresh .wrap{animation:none;box-shadow:inset 0 0 0 14px var(--red)}}
-body.clear h1{color:var(--green)}
-#drillbar{position:fixed;left:0;right:0;top:0;z-index:4;text-align:center;font:800 clamp(18px,2vw,34px)/1 var(--sans);
-  letter-spacing:.2em;color:#111;padding:12px;
-  background:repeating-linear-gradient(-45deg,#f5c542 0 28px,#f5f4ef 28px 56px)}
+body.clear{--accent:var(--green);--tint:120,196,98}
+body.check{--accent:var(--amber);--tint:245,160,55}
+body.problem{--accent:var(--tan);--tint:200,170,110}
+body.unknown{--accent:var(--white);--tint:140,146,152}
+body.alert{--accent:#ffb0a8;--tint:240,66,56}
+body.alert.fresh .wrap{animation:flash 1.3s ease-in-out infinite}
+@keyframes flash{0%,100%{box-shadow:inset 0 0 0 0 rgba(255,90,78,0)}50%{box-shadow:inset 0 0 0 clamp(8px,1.1vw,18px) rgba(255,90,78,.85)}}
+@media (prefers-reduced-motion: reduce){body.alert.fresh .wrap{animation:none;box-shadow:inset 0 0 0 12px rgba(255,90,78,.85)}}
+body.clear h1{background:linear-gradient(180deg,#d4ffb4,#8fd16a);-webkit-background-clip:text;background-clip:text;color:transparent}
+#drillbar{position:fixed;left:0;right:0;top:0;z-index:4;text-align:center;font:800 clamp(16px,1.8vw,30px)/1 var(--sans);
+  letter-spacing:.22em;color:#1a1405;padding:13px;box-shadow:0 8px 30px rgba(245,197,66,.4);
+  background:repeating-linear-gradient(-45deg,#f5c542 0 28px,#fff3c4 28px 56px)}
 body.isdrill .wrap{padding-top:calc(clamp(16px,3vw,48px) + 56px)}
-body.isdrill.alert{--bg:#3a2a07}
-body.isdrill.alert.fresh .wrap{animation:none;box-shadow:inset 0 0 0 clamp(8px,1vw,16px) #f5c542}
+body.isdrill.alert{--tint:236,180,50;--accent:#ffd978}
+body.isdrill.alert.fresh .wrap{animation:none;box-shadow:inset 0 0 0 clamp(6px,.8vw,12px) #f5c542}
 [hidden]{display:none!important}
 </style>
+<!--GLASS:iconcss--><style>
+.gicon{--hue:143,191,90;position:relative;display:inline-grid;place-items:center;flex:none;
+  width:var(--gs,36px);height:var(--gs,36px);border-radius:calc(var(--gs,36px) * .3);
+  background:
+    radial-gradient(120% 90% at 30% 0%,rgba(255,255,255,.55),rgba(255,255,255,0) 52%),
+    linear-gradient(155deg,rgba(var(--hue),.95),rgba(var(--hue),.42) 58%,rgba(var(--hue),.7));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(0,0,0,.25),inset 0 0 0 1px rgba(255,255,255,.18),
+    0 6px 18px rgba(var(--hue),.35),0 2px 6px rgba(0,0,0,.35)}
+.gicon::after{content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 46%)}
+.gicon svg{width:58%;height:58%;position:relative;z-index:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.gicon.lg{--gs:52px} .gicon.sm{--gs:28px} .gicon.xs{--gs:22px}
+.h-green{--hue:120,196,98} .h-teal{--hue:52,190,170} .h-blue{--hue:86,132,255} .h-violet{--hue:140,104,255}
+.h-amber{--hue:245,170,60} .h-red{--hue:240,82,72} .h-gold{--hue:236,196,72} .h-slate{--hue:120,130,140}
+.h-rose{--hue:236,96,140}
+</style><!--/GLASS:iconcss-->
 </head>
 <body class="unknown">
+<!--GLASS:sprite--><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gstroke" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffffff" stop-opacity=".72"/></linearGradient><symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v5.9c0 4.6 3.1 8.7 7.5 9.9 4.4-1.2 7.5-5.3 7.5-9.9V5.6Z"/><path d="m8.8 12 2.2 2.2 4.4-4.6"/></symbol><symbol id="i-radar" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18.4 5.6"/><circle cx="12" cy="12" r="1.2"/></symbol><symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 16.5V11a5.8 5.8 0 0 1 11.6 0v5.5l1.7 1.8H4.5Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></symbol><symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/></symbol><symbol id="i-chip" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol><symbol id="i-antenna" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 11v10"/><path d="M8.5 21h7"/><circle cx="12" cy="9" r="1.6"/><path d="M8.2 5.2a5.4 5.4 0 0 0 0 7.6M15.8 5.2a5.4 5.4 0 0 1 0 7.6"/><path d="M5.4 2.6a9.2 9.2 0 0 0 0 12.8M18.6 2.6a9.2 9.2 0 0 1 0 12.8"/></symbol><symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4.5"/><path d="M12 17.2h.01"/></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.2 12.3 2.6 2.6 5-5.4"/></symbol><symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.9c1.9.6 3.2 2.3 3.5 5.1"/></symbol><symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="1.6"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol><symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2.8h7.3l4.7 4.7v12.2a1.5 1.5 0 0 1-1.5 1.5h-10.5A1.5 1.5 0 0 1 5 19.7V4.3a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M13.5 2.8v5h5"/><path d="M8.5 13h7M8.5 16.5h5"/></symbol><symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3l2.2-6 3.6 13 3.2-10 2.2 6H22"/></symbol><symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 3.5h3.3l1.6 4.2-2.1 1.4a11 11 0 0 0 6.9 6.9l1.4-2.1 4.2 1.6v3.3a2 2 0 0 1-2.2 2A16.8 16.8 0 0 1 3.2 5.7a2 2 0 0 1 2-2.2Z"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h3v3H8z"/></symbol><symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4"/><path d="m10.4 12.6 9.1-9.1M16.5 6.5l2.6 2.6M14 9l2 2"/></symbol><symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-4 4 9 2-5h6"/></symbol><symbol id="i-volume" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol><symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.3"/></symbol><symbol id="i-question" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 2-2.8 2.6-2.8 4.2"/><path d="M12 17.6h.01"/></symbol><symbol id="i-tool" viewBox="0 0 24 24" fill="none" stroke="url(#gstroke)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.6 6.3a4 4 0 0 0 5.1 5.1L13 18.1l-3-3 6.7-6.7Z"/><path d="m10 15.1-5.4 5.4a1.9 1.9 0 0 1-2.7-2.7L7.3 12.4"/></symbol></defs></svg><!--/GLASS:sprite-->
 <div id="drillbar" hidden>DRILL &nbsp;·&nbsp; TRAINING EXERCISE &nbsp;·&nbsp; NOT A REAL INCIDENT</div>
 <div class="wrap">
   <div class="top">
-    <span class="brand">LOT SECURITY</span><span id="site"></span>
+    <span class="brand"><span class="gicon h-green sm"><svg><use href="#i-shield"/></svg></span>LOT SECURITY</span><span id="site"></span>
     <span class="spacer"></span>
     <span class="pill" id="crewpill" hidden></span>
     <button class="ghost" id="crewbtn" hidden style="font-size:clamp(14px,1.3vw,20px);padding:8px 14px">After-hours crew? Tap here</button>
@@ -81,8 +123,9 @@ body.isdrill.alert.fresh .wrap{animation:none;box-shadow:inset 0 0 0 clamp(8px,1
     <button class="ghost" id="sound" style="font-size:clamp(14px,1.3vw,20px);padding:8px 14px">Turn on alarm sound</button>
   </div>
 
-  <div id="crewform" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.75);display:grid;place-items:center;z-index:5">
-    <div style="background:#161815;border:2px solid #4e5540;border-radius:16px;padding:32px;max-width:640px;width:calc(100% - 32px)">
+  <div id="crewform" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:grid;place-items:center;z-index:5">
+    <div style="background:linear-gradient(180deg,rgba(40,44,46,.85),rgba(20,22,24,.85));border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 40px 90px -20px rgba(0,0,0,.9);border-radius:28px;padding:36px;max-width:640px;width:calc(100% - 32px)">
+      <span class="gicon h-violet lg" style="margin-bottom:14px"><svg><use href="#i-users"/></svg></span>
       <div class="label" style="color:var(--green)">After-hours crew</div>
       <p class="why" style="color:var(--fg);margin:12px 0 20px">While your crew works, normal key and remote use won't set off alarms.
         Real attacks still alert, and everything is still recorded.</p>
@@ -96,7 +139,7 @@ body.isdrill.alert.fresh .wrap{animation:none;box-shadow:inset 0 0 0 clamp(8px,1
   </div>
   <main id="main">
    <div class="lead">
-    <svg class="icon" id="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+    <div class="statetile"><svg class="icon" id="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg></div>
     <div class="label" id="label">Connecting…</div>
     <h1 id="headline">Checking security status</h1>
     <div class="where" id="where" hidden></div>
