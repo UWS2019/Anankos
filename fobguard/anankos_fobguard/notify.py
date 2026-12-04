@@ -271,6 +271,12 @@ class Notifier:
         say = (f"This is FobGuard at {site}. Security alert. {d['headline']}. Location: {d['where']}. "
                "Do not approach anyone. Check the cameras, and call 9 1 1 if you see someone at a car. "
                "To confirm you are handling this, reply OK to the text message.")
+        if inc.drill:
+            sms = "DRILL - NOT A REAL INCIDENT. " + sms.replace("Do not approach anyone. ", "") \
+                .replace("FOBGUARD ALERT", "FOBGUARD TRAINING DRILL")
+            say = ("This is a drill. This is a drill. FobGuard training exercise at " + site + ". "
+                   f"{d['headline']}. Location: {d['where']}. Reply OK to the text message to practise "
+                   "acknowledging. This is a drill.")
         return sms, say, d["headline"]
 
     def _record(self, inc: Incident, message: str, details: dict) -> None:
@@ -282,10 +288,14 @@ class Notifier:
         s = self.settings
         if not s["enabled"] or not self.configured():
             return
-        if inc.severity < Severity.parse(s["min_severity"]):
-            return
-        if s["when"] == "after_hours" and self.engine.cfg.site.is_open(inc.opened):
-            return
+        if inc.drill:
+            if not inc.drill.get("notify"):
+                return                                   # drill without texts/calls
+        else:
+            if inc.severity < Severity.parse(s["min_severity"]):
+                return
+            if s["when"] == "after_hours" and self.engine.cfg.site.is_open(inc.opened):
+                return
         with self._lock:
             esc = self.active.get(inc.id)
             if esc is None:
@@ -317,12 +327,15 @@ class Notifier:
         self._poll_replies(client, items)
         s = self.settings
         p, b = s["contacts"]["primary"], s["contacts"]["backup"]
-        t_call = s["call_after_min"] * 60
-        t_backup = (s["call_after_min"] + s["backup_after_min"]) * 60
         for inc_id, esc in items:
             if esc.finished:
                 continue
             inc = esc.incident
+            if inc.drill and inc.drill.get("fast"):
+                t_call, t_backup = 30, 60                # tabletop: compressed timing
+            else:
+                t_call = s["call_after_min"] * 60
+                t_backup = (s["call_after_min"] + s["backup_after_min"]) * 60
             if inc.acknowledged_by:
                 esc.acked = True
             sms, say, headline = self._texts(inc)
@@ -332,7 +345,8 @@ class Notifier:
                     esc.done.add("ack_notice")
                     contacted = [c for key, c in (("sms_primary", p), ("sms_backup", b)) if key in esc.done]
                     for c in contacted:
-                        self._send(client, inc, "sms", c, f"FobGuard {self.engine.cfg.site.name}: "
+                        self._send(client, inc, "sms", c, ("DRILL - " if inc.drill else "") +
+                                   f"FobGuard {self.engine.cfg.site.name}: "
                                    f"{inc.acknowledged_by} is handling case {inc.case_number or inc.id}. "
                                    "No further action needed from you.", "acknowledged notice")
                 esc.finished = True
@@ -346,11 +360,12 @@ class Notifier:
                 self._send(client, inc, "sms", p, "UPDATE: " + sms, "update: situation changed")
             if age >= t_call and "call_primary" not in esc.done:
                 esc.done.add("call_primary")
-                self._send(client, inc, "call", p, say, f"step 2: call after {s['call_after_min']} min")
+                self._send(client, inc, "call", p, say, f"step 2: call after {t_call // 60 or t_call}"
+                           f"{' min' if t_call >= 60 else ' s'}")
             if age >= t_backup and b.get("phone") and "sms_backup" not in esc.done:
                 esc.done.add("sms_backup")
                 esc.done.add("call_backup")
-                self._send(client, inc, "sms", b, sms, f"step 3: text backup after {s['call_after_min'] + s['backup_after_min']} min")
+                self._send(client, inc, "sms", b, sms, f"step 3: text backup after {t_backup // 60} min")
                 self._send(client, inc, "call", b, say, "step 3: call backup")
             if age >= t_backup + 30 * 60:              # keep listening for replies for 30 min, then stop
                 esc.finished = True

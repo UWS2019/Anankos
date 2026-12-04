@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS incidents (
 CREATE TABLE IF NOT EXISTS ledger (
   seq INTEGER PRIMARY KEY, t REAL, recorded REAL, kind TEXT, data TEXT, prev TEXT, hash TEXT);
 CREATE INDEX IF NOT EXISTS ledger_t ON ledger(t);
+CREATE TABLE IF NOT EXISTS heartbeats (t REAL, monitor TEXT, online INTEGER);
+CREATE INDEX IF NOT EXISTS heartbeats_t ON heartbeats(t);
 """
 
 # columns added after the first release (migrated in place)
@@ -40,6 +42,7 @@ MIGRATIONS = [
     ("incidents", "verdict", "TEXT"),
     ("incidents", "verdict_by", "TEXT"),
     ("incidents", "verdict_at", "REAL"),
+    ("incidents", "drill", "TEXT"),
 ]
 
 GENESIS = "0" * 64
@@ -125,7 +128,7 @@ class Store:
         with self.lock:
             self.db.execute(
                 "INSERT INTO incidents(id,opened,updated,severity,title,zone,kinds,acknowledged_by,acknowledged_at,"
-                "case_number,verdict,verdict_by,verdict_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                "case_number,verdict,verdict_by,verdict_at,drill) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(id) DO UPDATE SET updated=excluded.updated, severity=excluded.severity,"
                 " title=excluded.title, zone=excluded.zone, kinds=excluded.kinds,"
                 " acknowledged_by=excluded.acknowledged_by, acknowledged_at=excluded.acknowledged_at,"
@@ -133,7 +136,8 @@ class Store:
                 " verdict=excluded.verdict, verdict_by=excluded.verdict_by, verdict_at=excluded.verdict_at",
                 (inc.id, inc.opened, inc.updated, inc.severity.label(), inc.title, inc.zone,
                  ",".join(sorted(inc.kinds)), inc.acknowledged_by, inc.acknowledged_at,
-                 inc.case_number, inc.verdict, inc.verdict_by, inc.verdict_at))
+                 inc.case_number, inc.verdict, inc.verdict_by, inc.verdict_at,
+                 json.dumps(inc.drill, default=str) if inc.drill else None))
             self._append("incident", t if t is not None else inc.updated,
                          inc.to_dict(with_detections=False))
 
@@ -174,9 +178,33 @@ class Store:
     def packets_between(self, t0: float, t1: float) -> list[dict]:
         return self._rows("SELECT * FROM packets WHERE t BETWEEN ? AND ? ORDER BY t, id", (t0, t1))
 
-    def verdict_counts(self, since: float) -> dict:
-        rows = self._rows("SELECT verdict, COUNT(*) AS n FROM incidents WHERE opened >= ? GROUP BY verdict", (since,))
+    def verdict_counts(self, since: float, until: float = 9e12) -> dict:
+        rows = self._rows("SELECT verdict, COUNT(*) AS n FROM incidents WHERE opened >= ? AND opened < ? "
+                          "AND drill IS NULL GROUP BY verdict", (since, until))
         return {r["verdict"] or "unreviewed": r["n"] for r in rows}
+
+    # -- monitoring coverage (monthly report) --------------------------------------
+    def heartbeat(self, t: float, monitor: str, online: bool) -> None:
+        with self.lock:
+            self.db.execute("INSERT INTO heartbeats(t, monitor, online) VALUES(?,?,?)", (t, monitor, int(online)))
+            self.db.commit()
+
+    def heartbeats_between(self, t0: float, t1: float) -> list[dict]:
+        return self._rows("SELECT t, monitor, online FROM heartbeats WHERE t >= ? AND t < ? ORDER BY t", (t0, t1))
+
+    def incidents_between(self, t0: float, t1: float) -> list[dict]:
+        return self._rows("SELECT * FROM incidents WHERE opened >= ? AND opened < ? ORDER BY opened", (t0, t1))
+
+    def detections_between(self, t0: float, t1: float, kinds: tuple[str, ...]) -> list[dict]:
+        q = ",".join("?" * len(kinds))
+        return self._rows(f"SELECT * FROM detections WHERE t >= ? AND t < ? AND kind IN ({q}) ORDER BY t",
+                          (t0, t1, *kinds))
+
+    def ledger_range(self, t0: float, t1: float) -> dict:
+        with self.lock:
+            row = self.db.execute("SELECT MIN(seq), MAX(seq), COUNT(*) FROM ledger WHERE t >= ? AND t < ?",
+                                  (t0, t1)).fetchone()
+        return {"first": row[0], "last": row[1], "count": row[2]}
 
     def close(self) -> None:
         with self.lock:

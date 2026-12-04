@@ -122,6 +122,8 @@ class Engine:
         self.antennas = AntennaManager(self, str(state) if state else None)
         from .names import Naming
         self.names = Naming(cfg, str(Path(store.path).resolve().parent / "names.json") if store is not None else None)
+        from .drill import DrillRunner
+        self.drills = DrillRunner(self)
         from .notify import Notifier
         self.notifier = Notifier(self, str(Path(store.path).resolve().parent / "notifications.json")
                                  if store is not None else None)
@@ -235,7 +237,9 @@ class Engine:
         inc, alert = self.correlator.add(d)
         log.info("detection %s %s %s: %s", d.kind, d.severity.name, d.monitor, d.message)
         if inc is not None and inc.case_number is None:
-            inc.case_number = self._case_number(inc.opened)
+            inc.case_number = self._case_number(inc.opened, drill=bool(inc.drill))
+            if inc.drill:
+                inc.verdict, inc.verdict_by, inc.verdict_at = "drill", inc.drill.get("by", "drill"), time.time()
         if self.store:
             if inc:
                 self.store.incident(inc, d.t)
@@ -252,12 +256,17 @@ class Engine:
                     self.notifier.on_alert(inc)
 
     # -- case numbers & evidence -------------------------------------------------
-    def _case_number(self, t: float) -> str:
+    def _case_number(self, t: float, drill: bool = False) -> str:
+        """YYYYMMDD (local date), -2/-3 for later incidents that day.
+        Drills: DRILL-YYYYMMDD, counted separately so real numbering is unaffected."""
         import datetime as dt
         day = dt.datetime.fromtimestamp(t, self.cfg.site.tz()).strftime("%Y%m%d")
+        if drill:
+            day = "DRILL-" + day
         if self.store:
             return self.store.next_case_number(day)
-        n = sum(1 for i in self.correlator.incidents if (i.case_number or "").split("-")[0] == day)
+        n = sum(1 for i in self.correlator.incidents
+                if (i.case_number or "") == day or (i.case_number or "").startswith(day + "-"))
         return day if n == 0 else f"{day}-{n + 1}"
 
     def evidence_dir(self, inc: Incident) -> Path | None:
@@ -408,7 +417,7 @@ class Engine:
         else:
             counts = {}
             for i in self.correlator.incidents:
-                if i.opened >= month_start:
+                if i.opened >= month_start and not i.drill:
                     counts[i.verdict or "unreviewed"] = counts.get(i.verdict or "unreviewed", 0) + 1
         return {"month": now.strftime("%B %Y"), "false_alarms": counts.get("false_alarm", 0),
                 "real": counts.get("real", 0), "unreviewed": counts.get("unreviewed", 0),
@@ -440,6 +449,7 @@ class Engine:
             "site": self.cfg.site.name, "open": self.cfg.site.is_open(now), "monitors": mons,
             "packets_seen": self.packets_seen,
             "crew": self.crew_status(), "false_alarms": self.false_alarm_stats(),
+            "drill": self.drills.status(),
             "notifications": self.notifier.summary() if self.notifier is not None else None,
             "incidents": [dict(i.to_dict(with_detections=True), action=self.correlator.action_for(i),
                                zone_label=self.names.zones_text(i.zone),
@@ -500,6 +510,7 @@ class Engine:
             t.start()
         self.notifier.start()
         last_watchdog = time.time()
+        last_heartbeat = 0.0
         try:
             while not self._stop.is_set():
                 try:
@@ -518,11 +529,28 @@ class Engine:
                 if now - last_watchdog > 5:
                     last_watchdog = now
                     self._watchdog(now)
+                if now - last_heartbeat > 300:
+                    last_heartbeat = now
+                    self._heartbeat(now)
                 if all(not t.is_alive() for t in threads) and self._q.empty():
                     break
         finally:
             self._stop.set()
             self.flush()
+
+    def _heartbeat(self, now: float) -> None:
+        """Every 5 minutes: record which sensors are up (monthly coverage), and on
+        the 1st of a month save last month's report."""
+        if not self.store:
+            return
+        for st in self.monitors.values():
+            fresh = st.online and st.last_t and now - st.last_t < 30
+            self.store.heartbeat(now, st.cfg.name, bool(fresh))
+        try:
+            from .monthly import auto_generate
+            auto_generate(self, now)
+        except Exception:
+            log.exception("monthly report generation failed")
 
     def _watchdog(self, now: float) -> None:
         for st in self.monitors.values():

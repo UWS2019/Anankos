@@ -95,6 +95,26 @@ class Dashboard:
                     return self._json(200, {"ok": True})
                 if path == "/api/notifications":
                     return self._json(200, dash.engine.notifier.public_settings())
+                if path == "/api/drill":
+                    return self._json(200, {"status": dash.engine.drills.status(), **dash.engine.drills.options()})
+                if path == "/api/reports/months":
+                    return self._json(200, dash.months())
+                if path == "/api/reports/monthly":
+                    from .monthly import MonthlyError, build_monthly_report
+                    q = parse_qs(urlparse(self.path).query)
+                    try:
+                        r = build_monthly_report(dash.engine, q.get("month", [""])[0], q.get("by", ["staff"])[0][:60])
+                    except MonthlyError as e:
+                        return self._json(400, {"error": str(e)})
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/pdf")
+                    self.send_header("Content-Disposition", f'attachment; filename="{r["name"]}"')
+                    self.send_header("Content-Length", str(len(r["pdf"])))
+                    self.send_header("X-Report-SHA256", r["sha256"])
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(r["pdf"])
+                    return
                 if path == "/api/history":
                     store = dash.engine.store
                     rows = store.recent_incidents(200) if store else \
@@ -170,6 +190,19 @@ class Dashboard:
                     except (TypeError, ValueError):
                         return self._json(400, {"error": "hours must be a number"})
                     return self._json(200, {"crew": dash.engine.crew_status() or crew})
+                if path == "/api/drill/start":
+                    from .drill import DrillError
+                    try:
+                        st = dash.engine.drills.start(str(body.get("scenario", "")), str(body.get("zone", "")), who,
+                                                      notify=bool(body.get("notify", False)),
+                                                      fast=bool(body.get("fast", True)),
+                                                      after_hours=bool(body.get("after_hours", True)))
+                    except DrillError as e:
+                        return self._json(400, {"error": str(e)})
+                    return self._json(200, {"status": st})
+                if path == "/api/drill/stop":
+                    dash.engine.drills.stop(who)
+                    return self._json(200, {"status": dash.engine.drills.status()})
                 if path == "/api/crew/end":
                     dash.engine.end_crew(who)
                     return self._json(200, {"crew": None})
@@ -243,6 +276,25 @@ class Dashboard:
                                         "checks": [c.to_dict() for c in doc.checks()]})
         return {**self._doctor_cache[1], "helper": helper_installed(), "last_fix": read_result(self.state_dir),
                 "checked_at": self._doctor_cache[0]}
+
+    def months(self) -> dict:
+        """Months that can be reported on: from the first recorded data to now."""
+        import datetime as dt
+        eng = self.engine
+        tz = eng.cfg.site.tz()
+        first = time.time()
+        if eng.store:
+            rows = eng.store._rows("SELECT MIN(t) AS t FROM heartbeats UNION ALL SELECT MIN(opened) FROM incidents")
+            first = min([r["t"] for r in rows if r["t"]] + [first])
+        d = dt.datetime.fromtimestamp(first, tz).replace(day=1)
+        end = dt.datetime.fromtimestamp(time.time(), tz)
+        months = []
+        while (d.year, d.month) <= (end.year, end.month):
+            months.append({"id": d.strftime("%Y-%m"), "label": d.strftime("%B %Y")})
+            d = (d + dt.timedelta(days=32)).replace(day=1)
+        saved = sorted(p.name for p in (eng.data_dir / "reports" / "monthly").glob("*.pdf")) \
+            if eng.data_dir and (eng.data_dir / "reports" / "monthly").is_dir() else []
+        return {"months": months[::-1][:24], "saved": saved}
 
     def request_fix(self, ids: list[str], who: str) -> dict:
         from .doctor import helper_installed, write_request

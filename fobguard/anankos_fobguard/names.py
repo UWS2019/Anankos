@@ -76,6 +76,8 @@ class Naming:
         return " and ".join(dict.fromkeys(self.zone(k) for k in keys))
 
     def sensor(self, key: str) -> str:
+        if key == "drill":
+            return "Drill simulator (virtual sensor)"
         return self.sensors.get(key) or key
 
     def mapping(self) -> dict[str, str]:

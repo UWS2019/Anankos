@@ -72,23 +72,29 @@ class Correlator:
         return [i for i in self.incidents if now - i.updated <= self.window]
 
     def add(self, det: Detection) -> tuple[Incident | None, bool]:
-        """Returns (incident, should_alert)."""
+        """Returns (incident, should_alert).
+
+        Drill detections only ever join drill incidents, and real detections
+        only real incidents, so a training exercise can't hide or merge with
+        a real event (or the other way round)."""
+        drill = det.details.get("drill")
         if det.severity == Severity.INFO:
             # informational: attach to an open incident if any, never alert
             with self._lock:
                 for inc in reversed(self.incidents):
-                    if det.t - inc.updated <= self.window:
+                    if bool(inc.drill) == bool(drill) and det.t - inc.updated <= self.window:
                         inc.detections.append(det)
                         return inc, False
             return None, False
         with self._lock:
             target = None
             for inc in reversed(self.incidents):
-                if det.t - inc.updated <= self.window:
+                if bool(inc.drill) == bool(drill) and det.t - inc.updated <= self.window:
                     target = inc
                     break
             if target is None:
-                target = Incident(next(self._ids), det.t, det.t, det.severity, "", det.zone)
+                target = Incident(next(self._ids), det.t, det.t, det.severity, "", det.zone,
+                                  drill=dict(drill) if drill else None)
                 self.incidents.append(target)
                 if len(self.incidents) > 2000:
                     self.incidents = self.incidents[-1000:]

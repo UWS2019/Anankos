@@ -132,6 +132,7 @@ class Incident:
     verdict: str | None = None             # "real" | "false_alarm" | "drill"
     verdict_by: str | None = None
     verdict_at: float | None = None
+    drill: dict | None = None              # set for training drills: {scenario, by, notify, ...}
     alerted_rank: int | None = None          # PATTERNS index last alerted (lower = more specific)
 
     @property
@@ -153,6 +154,7 @@ class Incident:
             "case_number": self.case_number,
             "verdict": self.verdict,
             "verdict_by": self.verdict_by,
+            "drill": bool(self.drill),
         }
         if with_detections:
             out["detections"] = [d.to_dict() for d in self.detections]

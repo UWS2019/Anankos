@@ -51,6 +51,9 @@ h2{font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color
 button{font:500 12px var(--sans);background:transparent;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px 10px;cursor:pointer}
 button:hover{border-color:var(--green)}
 button.primary{background:var(--green);color:#111;border-color:var(--green)}
+.pill.drillpill{color:#111;border-color:#f5c542;background:repeating-linear-gradient(-45deg,#f5c542 0 8px,#f5f4ef 8px 16px)}
+.drilltag{font:800 11px var(--mono);letter-spacing:.12em;color:#111;padding:3px 8px;border-radius:3px;
+  background:repeating-linear-gradient(-45deg,#f5c542 0 8px,#f5f4ef 8px 16px)}
 a.btnlink{font:500 12px var(--sans);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px 10px;text-decoration:none}
 a.btnlink:hover{border-color:var(--green)}
 .feed{font:12px var(--mono);max-height:420px;overflow:auto;margin:0;padding:0;list-style:none}
@@ -170,6 +173,32 @@ th{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:
     </div>
   </section>
   <section>
+    <h2>Training drill</h2>
+    <p class="note" style="margin:0 0 12px">Runs a simulated attack through FobGuard in real time (about 30 seconds) so staff and police can see
+      exactly what happens: the status board, texts and calls, "I'm on it", and the evidence package. Real sensors keep monitoring
+      throughout, and everything is clearly marked <b>DRILL</b>.</p>
+    <div class="formgrid">
+      <label>Attack to simulate<select id="dr_scn"></select></label>
+      <label>Where<select id="dr_zone"></select></label>
+      <label>Text &amp; call alerts<select id="dr_notify"><option value="0">Off - screens only</option>
+        <option value="1">On - send real texts/calls marked DRILL</option></select></label>
+      <label>Alert timing<select id="dr_fast"><option value="1">Fast for tabletop (call after 30 s, backup after 1 min)</option>
+        <option value="0">Real timing (3 min / 6 min)</option></select></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="dr_start">Start drill</button><button id="dr_stop" hidden>Stop drill</button>
+      <span class="kv" id="dr_msg"></span>
+    </div>
+  </section>
+  <section>
+    <h2>Monthly report</h2>
+    <p class="note" style="margin:0 0 12px">A PDF for the owner and your insurer: monitoring coverage, every incident and how fast it was handled,
+      drills, after-hours activity, false alarms and log integrity, with a sign-off line for the GM. It is also saved automatically on the 1st
+      of each month.</p>
+    <div class="row"><select id="mo_month"></select><button class="primary" id="mo_get">Download monthly report</button>
+      <span class="kv" id="mo_saved"></span></div>
+  </section>
+  <section>
     <h2>Incident history &amp; police reports</h2>
     <p class="note" style="margin:0 0 10px">The police report is a ZIP with a PDF report (case number, timeline, chain-of-custody form), the raw radio data and
       recordings, and SHA-256 fingerprints of every file. Each download is recorded in the tamper-evident log under your name.</p>
@@ -247,11 +276,13 @@ function render(st){
   const h = document.getElementById("hours");
   h.textContent = st.open ? "OPEN" : "CLOSED";
   const active = st.incidents.filter(i => i.active && !i.acknowledged_by);
-  const crit = active.some(i => i.severity === "critical" || i.severity === "high");
+  const realActive = active.filter(i => !i.drill);
+  const crit = realActive.some(i => i.severity === "critical" || i.severity === "high");
+  const drilling = !realActive.length && active.some(i => i.drill);
   const s = document.getElementById("state");
-  s.textContent = crit ? "THEFT ALERT" : (active.length ? "ATTENTION" : "MONITORING");
-  s.className = "pill " + (crit ? "alarm" : "ok");
-  const newest = Math.max(0, ...active.filter(i => i.severity === "critical").map(i => i.updated));
+  s.textContent = crit ? "THEFT ALERT" : drilling ? "DRILL IN PROGRESS" : (realActive.length ? "ATTENTION" : "MONITORING");
+  s.className = "pill " + (crit ? "alarm" : drilling ? "drillpill" : "ok");
+  const newest = Math.max(0, ...realActive.filter(i => i.severity === "critical").map(i => i.updated));
   if (sound && newest > lastCritical){ beep(); setTimeout(beep, 800); }
   lastCritical = Math.max(lastCritical, newest);
 
@@ -266,7 +297,7 @@ function render(st){
   const inc = st.incidents.filter(i => i.severity !== "info");
   document.getElementById("incidents").innerHTML = inc.length ? inc.map(i => `
     <div class="inc ${i.severity}">
-      <div class="t"><span class="sev ${i.severity}">${i.severity}</span><span class="title">${esc(i.title)}</span>
+      <div class="t">${i.drill ? '<span class="drilltag">DRILL</span>' : ""}<span class="sev ${i.severity}">${i.severity}</span><span class="title">${esc(i.title)}</span>
         <span class="meta">#${i.id} · ${esc(i.zone_label || i.zone)} · ${fmt(i.opened)}${i.active ? " · ACTIVE" : ""}</span></div>
       ${i.action ? `<div class="act">${esc(i.action)}</div>` : ""}
       <ul>${i.detections.slice(-5).map(d => `<li>${fmt(d.t)} ${esc(d.message)}</li>`).join("")}</ul>
@@ -314,7 +345,7 @@ document.getElementById("sound").onclick = e => { sound = !sound; e.target.textC
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav.tabs button").forEach(x => x.classList.toggle("on", x === b));
   ["live", "alerts", "names", "hw"].forEach(t => document.getElementById(t).hidden = b.dataset.tab !== t);
-  if (b.dataset.tab === "alerts"){ loadNotify(); loadHistory(); }
+  if (b.dataset.tab === "alerts"){ loadNotify(); loadHistory(); loadDrill(); loadMonths(); }
   if (b.dataset.tab === "hw"){ loadHardware(); loadDoctor(); }
   if (b.dataset.tab === "names") loadNames();
 });
@@ -432,13 +463,42 @@ for (const kind of ["sms", "call"]) $v("nttest_" + kind).onclick = async () => {
   const r = await jpost("/api/notifications/test", {kind, by: myName()}); const j = await r.json();
   $v("ntmsg").textContent = r.ok ? j.message : "Failed: " + j.error;
 };
+async function loadDrill(){
+  const r = await fetch(q("/api/drill")); if (!r.ok) return; const d = await r.json();
+  if (!$v("dr_scn").options.length){
+    $v("dr_scn").innerHTML = d.scenarios.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("");
+    $v("dr_zone").innerHTML = d.zones.map(z => `<option value="${esc(z.key)}">${esc(z.name)}</option>`).join("");
+  }
+  const st = d.status, running = st && st.running;
+  $v("dr_start").hidden = !!running; $v("dr_stop").hidden = !running;
+  $v("dr_msg").textContent = running ? `Drill running: ${st.label} in ${st.zone_name} (${st.elapsed_s}s). Watch the status board.`
+    : st ? `Last drill: ${st.label} by ${st.by}. Its report is in the history below (case DRILL-...).` : "";
+}
+$v("dr_start").onclick = async () => {
+  if (myName() === "staff"){ alert("Type your name at the top of the Live tab first."); return; }
+  const notify = $v("dr_notify").value === "1";
+  if (notify && !confirm("This sends real texts and calls (marked DRILL) to your alert contacts. Start the drill?")) return;
+  const r = await jpost("/api/drill/start", {scenario: $v("dr_scn").value, zone: $v("dr_zone").value, notify,
+    fast: $v("dr_fast").value === "1", by: myName()});
+  const j = await r.json(); if (!r.ok) { $v("dr_msg").textContent = "Not started: " + j.error; return; }
+  loadDrill();
+};
+$v("dr_stop").onclick = async () => { await jpost("/api/drill/stop", {by: myName()}); loadDrill(); };
+setInterval(() => { if (!$v("alerts").hidden) loadDrill(); }, 3000);
+async function loadMonths(){
+  const r = await fetch(q("/api/reports/months")); if (!r.ok) return; const m = await r.json();
+  $v("mo_month").innerHTML = m.months.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join("");
+  $v("mo_saved").textContent = m.saved.length ? `Saved automatically: ${m.saved.length} month(s)` : "";
+}
+$v("mo_get").onclick = () => { location.href = q(`/api/reports/monthly?month=${$v("mo_month").value}&by=`) + encodeURIComponent(myName()); };
+
 async function loadHistory(){
   const r = await fetch(q("/api/history")); if (!r.ok) return; const h = await r.json(); const fa = h.false_alarms;
   $v("hist_fa").textContent = `${fa.month}: ${fa.real} real, ${fa.false_alarms} false alarm(s) (limit ${fa.limit}), ${fa.unreviewed} not reviewed yet.`;
   const vd = {real: "Real", false_alarm: "False alarm", drill: "Drill"};
   $v("histrows").innerHTML = h.incidents.filter(i => i.severity !== "info").map(i => `<tr>
     <td class="kv">${esc(i.case_number || "-")}</td><td class="kv">${fmt(i.opened)}<br>${new Date(i.opened * 1000).toLocaleDateString()}</td>
-    <td>${esc(i.title)}</td><td>${esc(i.zone_label || i.zone)}</td><td>${esc(i.acknowledged_by || "-")}</td>
+    <td>${i.drill ? '<span class="drilltag">DRILL</span> ' : ""}${esc(i.title)}</td><td>${esc(i.zone_label || i.zone)}</td><td>${esc(i.acknowledged_by || "-")}</td>
     <td>${esc(vd[i.verdict] || "-")}</td>
     <td><a class="btnlink" data-report="${i.id}" href="${q(`/api/incidents/${i.id}/report?by=`) + encodeURIComponent(myName())}">Police report</a></td></tr>`).join("")
     || `<tr><td colspan="7" class="kv">No incidents recorded yet.</td></tr>`;

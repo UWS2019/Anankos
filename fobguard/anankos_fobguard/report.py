@@ -95,7 +95,10 @@ def build_case_package(engine, incident_id: int, requested_by: str) -> dict:
         d["details"] = json.loads(d["details"] or "{}")
     last = max([inc["updated"]] + [d["t"] for d in dets])
     t0, t1 = inc["opened"] - 300, last + 300
-    frames = store.packets_between(t0, t1)
+    drill = json.loads(inc["drill"]) if inc.get("drill") else None
+    inc["drill"] = drill
+    # a drill report shows only the drill's simulated sensor; a real report never shows drill traffic
+    frames = [p for p in store.packets_between(t0, t1) if (p["monitor"] == "drill") == bool(drill)]
     ledger = store.ledger_window(t0, t1)
     verify = store.verify_ledger()
     generated = time.time()
@@ -220,8 +223,14 @@ def _render_pdf(engine, inc, case, dets, frames, ledger, verify, evidence, hashe
     olive = (0.31, 0.33, 0.25)
     doc = Doc(title=f"FobGuard RF Incident Report - Case {case}", author=f"Anankos FobGuard {__version__}")
 
+    drill = inc.get("drill")
+
     def header(d: Doc):
-        d.text(d.m, d.H - 36, "ANANKOS FOBGUARD  |  RF INCIDENT REPORT", BOLD, 8, muted)
+        if drill:
+            d.rect(0, d.H - 22, d.W, 22, fill=(0.96, 0.77, 0.26))
+            d.text(d.m, d.H - 15, "TRAINING DRILL  -  NOT A REAL INCIDENT  -  SIMULATED SIGNALS", BOLD, 9, ink)
+        d.text(d.m, d.H - 36, "ANANKOS FOBGUARD  |  " + ("TRAINING DRILL REPORT" if drill else "RF INCIDENT REPORT"),
+               BOLD, 8, muted)
         case_label = f"CASE {case}"
         from .pdf import text_width
         d.text(d.W - d.m - text_width(case_label, BOLD, 9), d.H - 36, case_label, BOLD, 9, ink)
@@ -241,7 +250,7 @@ def _render_pdf(engine, inc, case, dets, frames, ledger, verify, evidence, hashe
     doc.new_page()
 
     # ---- title block ----------------------------------------------------------------
-    doc.text(doc.m, doc.y - 22, "RF Incident Report", BOLD, 24, ink)
+    doc.text(doc.m, doc.y - 22, "Training Drill Report" if drill else "RF Incident Report", BOLD, 24, ink)
     doc.y -= 34
     doc.text(doc.m, doc.y - 16, f"Case number {case}", BOLD, 15, olive)
     doc.y -= 26
@@ -260,7 +269,10 @@ def _render_pdf(engine, inc, case, dets, frames, ledger, verify, evidence, hashe
                  else f"FAILED at record {verify['first_bad']} - log may have been altered")
 
     doc.heading("1. Summary")
-    doc.kv([
+    drill_rows = [("TRAINING DRILL", f"{drill.get('label', '')} - run by {drill.get('by', '')}. Simulated signals "
+                                     f"on a virtual sensor; real sensors kept monitoring. Texts/calls: "
+                                     f"{'on (marked DRILL)' if drill.get('notify') else 'off'}.")] if drill else []
+    doc.kv(drill_rows + [
         ("Case number", case),
         ("Site", site.name),
         ("Location", ", ".join(names.zone(z) for z in zones) or "-"),
@@ -268,7 +280,7 @@ def _render_pdf(engine, inc, case, dets, frames, ledger, verify, evidence, hashe
         ("Severity", (inc["severity"] or "").upper()),
         ("First detected", f"{_fmt(inc['opened'], tz)}   ({_iso(inc['opened'])} UTC)"),
         ("Last activity", f"{_fmt(inc['updated'], tz)}   (duration {duration / 60:.1f} min)"),
-        ("Sensors involved", ", ".join(f"{names.sensor(s)} [{s}]" for s in sensors) or "-"),
+        ("Sensors involved", ", ".join(names.sensor(s) + ("" if s == "drill" else f" [{s}]") for s in sensors) or "-"),
         ("Staff response", (f"{inc['acknowledged_by']} at {_fmt(inc['acknowledged_at'], tz)}"
                             + (f" ({acks[0]['details'].get('via')})" if acks else "")) if inc.get("acknowledged_by")
          else "Not acknowledged"),

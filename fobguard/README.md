@@ -128,6 +128,49 @@ the package's SHA-256.
 
 [Sample report (simulated data)](docs/samples/SAMPLE-police-report.pdf)
 
+**Training drills (tabletop exercises).** On **Alerts & Reports → Training
+drill**, choose an attack and an area, then press **Start drill**. A simulated
+attack plays through FobGuard in real time, about 30 seconds:
+
+* The status board goes into alert under a striped **DRILL · TRAINING EXERCISE
+  · NOT A REAL INCIDENT** banner.
+* Staff acknowledge exactly as they would for real.
+* Optionally, the real text and call chain runs too, with every message
+  starting "DRILL - NOT A REAL INCIDENT". Choose **fast timing** (call after
+  30 s, backup after 1 min) so a tabletop session doesn't wait 6 minutes.
+* The drill gets its own evidence package: case `DRILL-YYYYMMDD`, with a
+  yellow banner on every page. Officers see exactly what they'd receive after
+  a real event.
+
+Safety rules:
+
+* Real sensors keep monitoring the whole time. The drill runs on its own virtual
+  sensor and detectors, so its simulated jamming and codes can't affect real
+  detection.
+* Drill incidents never merge with real ones and never count as false alarms.
+* A real alert always takes over the board from a drill.
+
+[Sample drill report](docs/samples/SAMPLE-drill-report.pdf)
+
+**Monthly security report.** On **Alerts & Reports → Monthly report**, pick a
+month and download a PDF for the owner and the insurer. It covers:
+
+* monitoring coverage per sensor (each sensor reports every 5 minutes; time
+  when FobGuard was off counts as unmonitored), with the longest gap
+* every security incident, with who handled it and how fast
+* staff review: real incidents, false alarms against the monthly limit, and
+  incidents not yet reviewed
+* text and call alerts, including escalations to the backup contact
+* training drills held
+* after-hours activity and crew sessions
+* log-integrity verification
+* a GM sign-off block
+
+Last month's report is also saved automatically on the 1st
+(`reports/monthly/`), and each report's SHA-256 is recorded in the log.
+
+[Sample monthly report](docs/samples/SAMPLE-monthly-report.pdf)
+
 ## What it detects
 
 | Attack | How FobGuard recognises it | Severity |

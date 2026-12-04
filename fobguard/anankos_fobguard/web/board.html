@@ -60,10 +60,17 @@ body.alert.fresh .wrap{animation:flash 1.2s ease-in-out infinite}
 @keyframes flash{0%,100%{box-shadow:inset 0 0 0 0 var(--red)}50%{box-shadow:inset 0 0 0 clamp(10px,1.4vw,22px) var(--red)}}
 @media (prefers-reduced-motion: reduce){body.alert.fresh .wrap{animation:none;box-shadow:inset 0 0 0 14px var(--red)}}
 body.clear h1{color:var(--green)}
+#drillbar{position:fixed;left:0;right:0;top:0;z-index:4;text-align:center;font:800 clamp(18px,2vw,34px)/1 var(--sans);
+  letter-spacing:.2em;color:#111;padding:12px;
+  background:repeating-linear-gradient(-45deg,#f5c542 0 28px,#f5f4ef 28px 56px)}
+body.isdrill .wrap{padding-top:calc(clamp(16px,3vw,48px) + 56px)}
+body.isdrill.alert{--bg:#3a2a07}
+body.isdrill.alert.fresh .wrap{animation:none;box-shadow:inset 0 0 0 clamp(8px,1vw,16px) #f5c542}
 [hidden]{display:none!important}
 </style>
 </head>
 <body class="unknown">
+<div id="drillbar" hidden>DRILL &nbsp;·&nbsp; TRAINING EXERCISE &nbsp;·&nbsp; NOT A REAL INCIDENT</div>
 <div class="wrap">
   <div class="top">
     <span class="brand">LOT SECURITY</span><span id="site"></span>
@@ -141,6 +148,7 @@ function setState(st, hasSteps){
   $("icon").innerHTML = ICONS[st];
   $("icon").style.color = "var(--accent)";
   $("label").textContent = LABEL[st];
+  if (st !== "alert" && st !== "check") $("drillbar").hidden = true;
 }
 
 function render(b){
@@ -156,6 +164,7 @@ function render(b){
   cur = c;
   if (!c){
     setState("clear");
+    $("drillbar").hidden = true;
     $("headline").textContent = "No problems on the lot";
     $("where").hidden = true;
     $("why").textContent = b.open ? "Watching for car theft. Nothing unusual right now."
@@ -165,6 +174,9 @@ function render(b){
     return;
   }
   setState(c.state, c.steps.length);
+  document.body.classList.toggle("isdrill", !!c.drill);
+  $("drillbar").hidden = !c.drill;
+  if (c.drill) $("label").textContent = "Training drill";
   document.body.classList.toggle("fresh", c.state === "alert" && !c.acknowledged_by);
   $("headline").textContent = c.headline;
   $("where").hidden = !c.where; $("where").textContent = c.where ? "Where: " + c.where.charAt(0).toUpperCase() + c.where.slice(1) : "";

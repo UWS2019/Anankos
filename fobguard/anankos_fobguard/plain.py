@@ -146,6 +146,9 @@ def describe(inc: Incident, zone_names: dict[str, str]) -> dict:
         "updated": inc.updated,
         "acknowledged_by": inc.acknowledged_by,
         "acknowledged_at": inc.acknowledged_at,
+        "drill": bool(inc.drill),
+        "drill_label": (inc.drill or {}).get("label", ""),
+        "case_number": inc.case_number,
     }
 
 
@@ -159,7 +162,9 @@ def board(engine) -> dict:
               if now_stream - i.updated <= engine.correlator.window and i.severity >= Severity.MEDIUM]
     items = [describe(i, names) for i in active]
     # most urgent first; unacknowledged before acknowledged; newest first
-    items.sort(key=lambda x: (_ORDER[x["state"]], x["acknowledged_by"] is None, x["updated"]), reverse=True)
+    # a real event always outranks a training drill
+    items.sort(key=lambda x: (not x["drill"], _ORDER[x["state"]], x["acknowledged_by"] is None, x["updated"]),
+               reverse=True)
 
     total = len(engine.monitors)
     offline = [st.cfg.name for st in engine.monitors.values() if not st.online]
