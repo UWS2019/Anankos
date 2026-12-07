@@ -1,0 +1,18 @@
+{
+  "comment": "CDCI-ST consequence economics. Ballpark, editable. Population-hours and facility-hours are monetized; lives-at-risk are reported separately, never priced.",
+  "currency": "$",
+  "population_default": 120000,
+  "cost_per_person_hour_no_power": 4.0,
+  "cost_per_person_hour_no_water": 6.0,
+  "facility_outage_cost_per_hour": 25000,
+  "safeguard_capex": {
+    "bollards": 180000,
+    "markout": 60000,
+    "counter_uas": 350000,
+    "fencing_cctv": 140000,
+    "standoff": 220000,
+    "backup_power": 500000,
+    "redundant_feed": 1200000,
+    "rapid_response": 90000
+  }
+}

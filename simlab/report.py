@@ -24,6 +24,16 @@ def _restore(m):
     return f'&gt;{m["restore_cap"]} min' if m.get("restore_capped") else f'{m["restore_min"]} min'
 
 
+def _money(n, cur="$"):
+    a = abs(n)
+    sign = "−" if n < 0 else ""
+    if a >= 1e6:
+        return f"{sign}{cur}{a/1e6:.2f}M"
+    if a >= 1e3:
+        return f"{sign}{cur}{round(a/1e3)}k"
+    return f"{sign}{cur}{round(a)}"
+
+
 def _logo(accent):
     return (f'<svg width="38" height="38" viewBox="0 0 38 38" fill="none" aria-hidden="true">'
             f'<rect x="1" y="1" width="36" height="36" rx="9" fill="{accent}" fill-opacity="0.1" '
@@ -78,7 +88,36 @@ def _comparison_section(c, accent):
  <table class="cmp"><thead><tr><th>Metric</th><th class="cu">Undefended</th>
    <th class="cd">Defended — recommended posture</th></tr></thead><tbody>{rows}</tbody></table>
  <div class="roi-title" style="color:{accent}">What the recommended posture prevents</div>
- <div class="roi-grid">{chips}</div>"""
+ <div class="roi-grid">{chips}</div>
+ {_economics_section(c.get("economics"), accent)}"""
+
+
+def _economics_section(ec, accent):
+    if not ec:
+        return ""
+    cur = ec.get("currency", "$")
+    ratio = f'{ec["benefit_cost_ratio"]}×' if ec.get("benefit_cost_ratio") is not None else "—"
+    net = ec["net_benefit"]
+    net_color = "#16a34a" if net >= 0 else "#dc2626"
+
+    def big(v, k, color=None):
+        style = f'color:{color}' if color else f'color:{accent}'
+        return f'<div class="roi"><div class="rv" style="{style}">{v}</div><div class="rk">{k}</div></div>'
+
+    bigs = (big(_money(ec["avoided_loss"], cur), "avoided loss")
+            + big(_money(net, cur), "net benefit", net_color)
+            + big(ratio, "benefit : cost"))
+    return f"""
+ <div class="roi-title" style="color:{accent};margin-top:18px">Consequence Economics
+   <span style="color:#94a3b8;font-weight:400;text-transform:none;letter-spacing:0">· modeled for a population of {ec["population"]:,}</span></div>
+ <table style="margin-bottom:12px"><tbody>
+   <tr><td class="ck" style="font-weight:600">Undefended loss</td><td style="text-align:right;color:#dc2626;font-weight:700">{_money(ec["undefended_loss"]["total"], cur)}</td></tr>
+   <tr><td class="ck" style="font-weight:600">Defended loss</td><td style="text-align:right;color:#16a34a;font-weight:700">{_money(ec["defended_loss"]["total"], cur)}</td></tr>
+   <tr><td class="ck" style="font-weight:600">Safeguard investment (capex)</td><td style="text-align:right;font-weight:700">{_money(ec["investment"], cur)}</td></tr>
+ </tbody></table>
+ <div class="roi-grid">{bigs}</div>
+ <p class="summary" style="font-size:.76rem;color:#94a3b8;margin-top:8px">Modeled estimate. Population-hours without
+ power/water and facility-outage-hours are monetized; lives at risk are reported above and never priced.</p>"""
 
 
 def render_html(r):

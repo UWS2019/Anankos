@@ -113,7 +113,7 @@ const City = {
       const f = state.town.facilities[id];
       const p = f.map; const st = (fs[id] && fs[id].status) || "ok";
       const c = ST[st] || ST.ok;
-      const node = E("g", { transform: `translate(${p.x},${p.y})` });
+      const node = E("g", { transform: `translate(${p.x},${p.y})`, "data-fid": id, style: "cursor:pointer" });
       if (st === "down") {
         const ring = E("circle", { r: 35, fill: "none", stroke: "#ef4444", "stroke-width": 2.5 });
         ring.appendChild(E("animate", { attributeName: "opacity", values: "0.9;0.2;0.9", dur: "1.1s", repeatCount: "indefinite" }));
@@ -148,11 +148,17 @@ const City = {
   _wire() {
     const svg = this.svg; let drag = null, pinch = null;
     svg.addEventListener("wheel", (e) => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.12 : 0.89, e.clientX, e.clientY); }, { passive: false });
-    svg.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, tx: this.tf.x, ty: this.tf.y }; });
+    svg.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, tx: this.tf.x, ty: this.tf.y, moved: false }; });
     svg.addEventListener("pointermove", (e) => { if (!drag) return;
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
       const r = svg.getBoundingClientRect(), sx = 1040 / r.width, sy = 560 / r.height;
       this.tf.x = drag.tx + (e.clientX - drag.x) * sx; this.tf.y = drag.ty + (e.clientY - drag.y) * sy; this._apply(); });
     svg.addEventListener("pointerup", () => (drag = null));
+    svg.addEventListener("click", (e) => {
+      if (drag && drag.moved) return;  // was a pan, not a tap
+      const g = e.target.closest && e.target.closest("[data-fid]");
+      if (g && typeof this.onNode === "function") this.onNode(g.getAttribute("data-fid"), e.clientX, e.clientY);
+    });
     svg.addEventListener("touchmove", (e) => { if (e.touches.length !== 2) return; e.preventDefault();
       const [a, b] = e.touches, d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
       if (pinch) this.zoomBy(d / pinch, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); pinch = d; }, { passive: false });

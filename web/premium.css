@@ -504,6 +504,85 @@ button.run.run-2:hover { background: rgba(45,212,191,.16); border-color: var(--a
   .cmp-head-actions { display: none !important; }
 }
 
+/* ============================ facility inspector ======================== */
+.fac-pop {
+  position: fixed; z-index: 65; width: 300px; padding: 14px 15px; border-radius: var(--r-md);
+  background: var(--glass-2); border: 1px solid var(--glass-brd);
+  backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 20px 60px -12px rgba(0,0,0,.7), inset 0 1px 0 var(--hi);
+  animation: fp-in .14s ease;
+}
+@keyframes fp-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.fp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.fp-ic { font-size: 1.35rem; }
+.fp-nm { font-weight: 700; color: var(--ink); line-height: 1.15; }
+.fp-kind { font-size: .68rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin-top: 2px; }
+.fp-x { margin-left: auto; background: transparent; border: none; color: var(--faint); cursor: pointer; font-size: .85rem; padding: 2px 4px; }
+.fp-x:hover { color: #fff; }
+.fp-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.fp-st { font-size: .62rem; font-weight: 800; letter-spacing: .6px; padding: 3px 9px; border-radius: 6px; }
+.fp-st.ok { color: var(--ok); background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.3); }
+.fp-st.degraded { color: var(--warn); background: rgba(246,181,62,.12); border: 1px solid rgba(246,181,62,.35); }
+.fp-st.down { color: var(--alert); background: rgba(240,82,82,.14); border: 1px solid rgba(240,82,82,.45); }
+.fp-cond, .fp-rep { font-size: .72rem; color: var(--muted); }
+.fp-rep { color: var(--warn); }
+.fp-effect { font-size: .82rem; color: var(--ink-2); line-height: 1.4; padding: 8px 10px; border-radius: 9px;
+  background: rgba(5,9,15,.4); border: 1px solid var(--glass-brd2); margin-bottom: 11px; }
+.fp-links { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fp-lh { font-size: .6rem; text-transform: uppercase; letter-spacing: .7px; color: var(--faint); font-weight: 700; margin-bottom: 5px; }
+.fp-links ul { list-style: none; margin: 0; padding: 0; }
+.fp-links li { font-size: .76rem; color: var(--ink-2); padding: 3px 0; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.fp-none { color: var(--faint); font-style: italic; }
+.ln-res { font-size: .56rem; text-transform: uppercase; letter-spacing: .4px; font-weight: 700; padding: 1px 5px; border-radius: 4px; }
+.ln-res.power { color: #fbbf24; background: rgba(251,191,36,.12); } .ln-res.water { color: #38bdf8; background: rgba(56,189,248,.12); }
+.ln-res.fuel { color: #f59e0b; background: rgba(245,158,11,.12); } .ln-res.comms { color: #34d399; background: rgba(52,211,153,.12); }
+.ln-cut { color: var(--alert); font-size: .64rem; font-weight: 700; }
+
+/* ============================ economics block =========================== */
+.econ { border-top: 1px solid var(--glass-brd); margin-top: 18px; padding-top: 2px; }
+.econ-note { font-size: .64rem; color: var(--faint); font-weight: 500; text-transform: none; letter-spacing: 0; }
+.econ-row { display: grid; grid-template-columns: 1fr 1.3fr; gap: 16px; align-items: center; }
+.econ-loss { display: flex; flex-direction: column; gap: 7px; }
+.el { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .84rem; color: var(--muted);
+  padding-bottom: 7px; border-bottom: 1px solid var(--glass-brd2); }
+.el:last-child { border-bottom: none; }
+.el b { font-variant-numeric: tabular-nums; font-size: .95rem; color: var(--ink); }
+.el b.bad { color: var(--alert); } .el b.good { color: var(--ok); }
+.econ-bigs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.econ-big { text-align: center; padding: 12px 8px; border-radius: var(--r-md);
+  background: linear-gradient(180deg, rgba(45,212,191,.1), rgba(45,212,191,.03)); border: 1px solid rgba(45,212,191,.28); }
+.econ-big.pos { background: linear-gradient(180deg, rgba(52,211,153,.12), rgba(52,211,153,.03)); border-color: rgba(52,211,153,.3); }
+.econ-big.neg { background: linear-gradient(180deg, rgba(240,82,82,.12), rgba(240,82,82,.03)); border-color: rgba(240,82,82,.35); }
+.eb-v { font-size: 1.35rem; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.econ-big.pos .eb-v { color: var(--ok); } .econ-big.neg .eb-v { color: var(--alert); }
+.eb-k { font-size: .66rem; color: var(--ink-2); margin-top: 3px; }
+.econ-fine { font-size: .68rem; color: var(--faint); margin-top: 10px; line-height: 1.4; }
+@media (max-width: 720px) { .econ-row { grid-template-columns: 1fr; } }
+
+/* ============================ presentation mode ========================= */
+.exit-present {
+  position: fixed; right: 18px; bottom: 18px; z-index: 80; display: none; align-items: center; gap: 6px;
+  padding: 11px 16px; border-radius: 999px; cursor: pointer; font-weight: 700; font-size: .85rem;
+  color: var(--ink); background: rgba(14,22,34,.85); border: 1px solid var(--glass-brd);
+  backdrop-filter: blur(14px); box-shadow: 0 10px 34px -8px rgba(0,0,0,.7);
+}
+.exit-present:hover { border-color: rgba(240,82,82,.5); color: #fff; }
+body.presenting header.topbar .btns { display: none; }
+body.presenting .hero,
+body.presenting .rightcol { display: none; }
+body.presenting .grid2 { grid-template-columns: 1fr; }
+body.presenting main.stage { max-width: 1820px; padding: 22px 34px 34px; }
+body.presenting .map-wrap { height: 58vh; }
+body.presenting #sandtable { height: 100%; width: 100%; }
+body.presenting .brand { font-size: 1.35rem; }
+body.presenting .brand-sub { font-size: .66rem; }
+body.presenting .clock-wrap, body.presenting .sev { font-size: 1.2rem; padding: 8px 18px; }
+body.presenting .card h2 { font-size: .9rem; letter-spacing: 2px; }
+body.presenting .map-wrap { box-shadow: inset 0 0 90px rgba(0,0,0,.55); }
+body.presenting .stat { flex: 1 1 150px; padding: 16px 18px; }
+body.presenting .stat .k { font-size: .76rem; }
+body.presenting .stat .v { font-size: 2rem; }
+
 /* ============================ responsive ================================ */
 @media (max-width: 640px) {
   header.topbar { gap: 10px; padding: 11px 14px; }

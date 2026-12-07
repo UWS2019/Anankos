@@ -34,6 +34,7 @@ class SimEngine:
         self.safeguards = world.load_safeguards()
         self.cyber = {t["id"]: t for t in json.loads((DATA / "cyber.json").read_text())["techniques"]}
         self.defenses = {d["id"]: d for d in json.loads((DATA / "defenses.json").read_text())["defenses"]}
+        self.econ = json.loads((DATA / "economics.json").read_text())
         # engagement/branding metadata for the assessment report (persists across resets)
         self.report_meta = {
             "firm": "CDCI-ST",
@@ -327,6 +328,7 @@ class SimEngine:
         worst = "nominal"
         peak_pow = peak_wat = 0
         outage_min = 0
+        pm_no_power = pm_no_water = 0.0  # population-% minutes (pct * minutes)
         worst_fac = {fid: "ok" for fid in eng.town["facilities"]}
         ms = {"blackout": None, "water_loss": None, "hospital_dark": None, "airport_closed": None}
         restore = None
@@ -337,6 +339,8 @@ class SimEngine:
                 worst = d["severity"]
             peak_pow = max(peak_pow, d["pop_no_power_pct"])
             peak_wat = max(peak_wat, d["pop_no_water_pct"])
+            pm_no_power += d["pop_no_power_pct"]  # 1 minute per tick
+            pm_no_water += d["pop_no_water_pct"]
             for fid, s in d["facility_status"].items():
                 if s["status"] == "down":
                     outage_min += 1
@@ -362,6 +366,7 @@ class SimEngine:
             "worst_severity": worst, "peak_lives_at_risk": peak_lives,
             "peak_pop_no_power_pct": peak_pow, "peak_pop_no_water_pct": peak_wat,
             "outage_facility_min": outage_min,
+            "pm_no_power": pm_no_power, "pm_no_water": pm_no_water,
             "restore_min": restore, "restore_capped": restore is None, "restore_cap": cap,
             "milestones": ms, "score": dict(eng.score),
             "facility_worst": [{"id": fid, "name": eng.town["facilities"][fid]["name"],
@@ -369,9 +374,41 @@ class SimEngine:
                                for fid, st in worst_fac.items()],
         }
 
+    def _population(self):
+        try:
+            return int(self.town.get("population") or self.econ.get("population_default", 120000))
+        except (TypeError, ValueError):
+            return self.econ.get("population_default", 120000)
+
+    def _economic_loss(self, m, pop):
+        """Monetize a run's population-hours (no power / no water) and
+        facility-outage-hours. Lives-at-risk are never priced."""
+        e = self.econ
+        power = (m["pm_no_power"] / 100.0 / 60.0) * pop * e.get("cost_per_person_hour_no_power", 0)
+        water = (m["pm_no_water"] / 100.0 / 60.0) * pop * e.get("cost_per_person_hour_no_water", 0)
+        facility = (m["outage_facility_min"] / 60.0) * e.get("facility_outage_cost_per_hour", 0)
+        return {"power": round(power), "water": round(water),
+                "facility": round(facility), "total": round(power + water + facility)}
+
+    def _economics(self, undef, deff, rec):
+        pop = self._population()
+        capex = self.econ.get("safeguard_capex", {})
+        invest = sum(capex.get(sid, 0) for sid in rec)
+        u_loss = self._economic_loss(undef, pop)
+        d_loss = self._economic_loss(deff, pop)
+        avoided = u_loss["total"] - d_loss["total"]
+        net = avoided - invest
+        ratio = round(avoided / invest, 1) if invest > 0 else None
+        return {"currency": self.econ.get("currency", "$"), "population": pop,
+                "undefended_loss": u_loss, "defended_loss": d_loss,
+                "avoided_loss": avoided, "investment": invest,
+                "net_benefit": net, "benefit_cost_ratio": ratio,
+                "capex": [{"id": sid, "name": self.safeguards[sid]["name"], "cost": capex.get(sid, 0)}
+                          for sid in sorted(rec)]}
+
     def compare_scenario(self, scn):
         """Run the scenario undefended and under the recommended posture; return
-        both columns and the safeguard ROI deltas."""
+        both columns, the safeguard ROI deltas, and the consequence economics."""
         rec = self.recommended_safeguards(scn)
         undef = self._sim_run(scn, set())
         deff = self._sim_run(scn, rec)
@@ -396,6 +433,7 @@ class SimEngine:
             "safeguards_modeled": [{"id": s, "name": self.safeguards[s]["name"]}
                                    for s in sorted(rec)],
             "undefended": undef, "defended": deff, "deltas": deltas,
+            "economics": self._economics(undef, deff, rec),
         }
 
     # -- report --------------------------------------------------------------

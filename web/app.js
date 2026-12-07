@@ -22,9 +22,59 @@ function connect() {
 // ---- sand table ----
 let CITY_READY = false;
 function renderMap() {
-  if (!CITY_READY) { window.City.init($("sandtable")); CITY_READY = true; }
+  if (!CITY_READY) { window.City.init($("sandtable")); window.City.onNode = openInspector; CITY_READY = true; }
   window.City.render(STATE);
 }
+
+// ---- facility inspector (click a node on the sand table) ----
+const INS_GLYPH = { power_gen: "⚡", substation: "🔌", water_treatment: "💧", water_pumping: "🚰",
+  fuel_depot: "⛽", hospital: "🏥", government: "🏛️", airport: "✈️", telecom: "📡" };
+function openInspector(fid, cx, cy) {
+  if (!STATE) return;
+  const f = STATE.town.facilities[fid]; if (!f) return;
+  const st = (STATE.derived.facility_status || {})[fid] || { status: "ok", condition: 1, repair_min: 0 };
+  const kindLabel = (KIND[f.kind] || {}).label || f.kind;
+  const nm = (id) => STATE.town.facilities[id] ? STATE.town.facilities[id].name : id;
+  const up = STATE.town.links.filter((l) => l.dst === fid);
+  const down = STATE.town.links.filter((l) => l.src === fid);
+  const linkLi = (l, other) => `<li><span class="ln-res ${l.resource}">${l.resource}</span> ${nm(other)}
+    ${l.cut ? '<span class="ln-cut">✂ cut</span>' : ''}</li>`;
+  const stPct = Math.round((st.condition != null ? st.condition : 1) * 100);
+  const effect = st.status === "down"
+    ? `Offline — cascades to ${down.length} downstream link${down.length === 1 ? "" : "s"}.`
+    : st.status === "degraded" ? "Degraded — running at reduced capacity or on backup."
+      : "Operating normally.";
+  const html = `
+    <div class="fp-head">
+      <span class="fp-ic">${INS_GLYPH[f.kind] || "■"}</span>
+      <div><div class="fp-nm">${f.name}</div><div class="fp-kind">${kindLabel}</div></div>
+      <button class="fp-x" id="fp-x">✕</button>
+    </div>
+    <div class="fp-badges">
+      <span class="fp-st ${st.status}">${st.status.toUpperCase()}</span>
+      <span class="fp-cond">condition ${stPct}%</span>
+      ${st.repair_min ? `<span class="fp-rep">~${Math.round(st.repair_min)} min to restore</span>` : ""}
+    </div>
+    <div class="fp-effect">${effect}</div>
+    <div class="fp-links">
+      <div class="fp-col"><div class="fp-lh">Depends on</div><ul>${up.map((l) => linkLi(l, l.src)).join("") || '<li class="fp-none">— source facility</li>'}</ul></div>
+      <div class="fp-col"><div class="fp-lh">Feeds</div><ul>${down.map((l) => linkLi(l, l.dst)).join("") || '<li class="fp-none">— end consumer</li>'}</ul></div>
+    </div>`;
+  const pop = $("fac-pop");
+  pop.innerHTML = html; pop.style.display = "block";
+  // position near the click, clamped to viewport
+  const pw = 300, ph = pop.offsetHeight || 220;
+  let x = cx + 14, y = cy + 10;
+  if (x + pw > window.innerWidth - 12) x = cx - pw - 14;
+  if (y + ph > window.innerHeight - 12) y = Math.max(12, window.innerHeight - ph - 12);
+  pop.style.left = Math.max(12, x) + "px"; pop.style.top = y + "px";
+  $("fp-x").onclick = closeInspector;
+}
+function closeInspector() { $("fac-pop").style.display = "none"; }
+document.addEventListener("pointerdown", (e) => {
+  const pop = $("fac-pop");
+  if (pop.style.display === "block" && !pop.contains(e.target) && !(e.target.closest && e.target.closest("#sandtable"))) closeInspector();
+});
 
 // ---- stats ----
 function cls(bad, warn) { return bad ? "v bad" : warn ? "v warn" : "v good"; }
@@ -160,6 +210,12 @@ const CMP_GLYPH = { power_gen: "⚡", substation: "🔌", water_treatment: "💧
 const sevPill = (s) => `<span class="sev ${s}">${s}</span>`;
 const fmtRestore = (m) => m.restore_capped ? `>${m.restore_cap} min` : `${m.restore_min} min`;
 const facHrs = (min) => (min / 60).toFixed(1);
+function money(n, cur = "$") {
+  const a = Math.abs(n), sign = n < 0 ? "−" : "";
+  if (a >= 1e6) return `${sign}${cur}${(a / 1e6).toFixed(2)}M`;
+  if (a >= 1e3) return `${sign}${cur}${Math.round(a / 1e3)}k`;
+  return `${sign}${cur}${Math.round(a)}`;
+}
 
 function cmpColumn(side, m) {
   const strip = m.facility_worst.map((f) =>
@@ -199,8 +255,34 @@ function renderCompare(data) {
        ${chip(facHrs(d.outage_min_avoided), "facility-hrs of outage avoided")}
        ${chip(d.restore_faster_min + " min", "faster to full restoration")}
        ${chip(`${d.attacks_stopped}/${d.attacks_total}`, "attacks blocked or blunted")}
-     </div>`;
+     </div>
+     ${econBlock(data.economics)}`;
   $("cmp-scrim").classList.add("open");
+}
+
+function econBlock(ec) {
+  if (!ec) return "";
+  const cur = ec.currency || "$";
+  const ratio = ec.benefit_cost_ratio != null ? `${ec.benefit_cost_ratio}×` : "—";
+  const net = ec.net_benefit;
+  const big = (v, k, cls = "") => `<div class="econ-big ${cls}"><div class="eb-v">${v}</div><div class="eb-k">${k}</div></div>`;
+  return `
+    <div class="econ">
+      <div class="roi-title" style="margin-top:18px">Consequence economics <span class="econ-note">· modeled for a population of ${ec.population.toLocaleString()}</span></div>
+      <div class="econ-row">
+        <div class="econ-loss">
+          <div class="el"><span>Undefended loss</span><b class="bad">${money(ec.undefended_loss.total, cur)}</b></div>
+          <div class="el"><span>Defended loss</span><b class="good">${money(ec.defended_loss.total, cur)}</b></div>
+          <div class="el"><span>Safeguard investment</span><b>${money(ec.investment, cur)}</b></div>
+        </div>
+        <div class="econ-bigs">
+          ${big(money(ec.avoided_loss, cur), "avoided loss")}
+          ${big(money(net, cur), "net benefit", net >= 0 ? "pos" : "neg")}
+          ${big(ratio, "benefit : cost")}
+        </div>
+      </div>
+      <div class="econ-fine">Modeled estimate. Population-hours without power/water and facility-outage-hours are monetized; lives at risk are reported above, never priced.</div>
+    </div>`;
 }
 
 async function runCompare() {
@@ -277,11 +359,27 @@ function cmpClose() { $("cmp-scrim").classList.remove("open"); }
 $("cmp-close").onclick = cmpClose;
 $("cmp-print").onclick = () => window.print();
 $("cmp-scrim").onclick = (e) => { if (e.target === $("cmp-scrim")) cmpClose(); };
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { cmpClose(); rptClose(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { cmpClose(); rptClose(); closeInspector(); } });
 $("scn-text").addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") runScenario(); });
 $("zin").onclick = () => window.City.zoomBy(1.25);
 $("zout").onclick = () => window.City.zoomBy(0.8);
 $("zreset").onclick = () => window.City.reset();
+// ---- presentation mode ----
+function setPresent(on) {
+  document.body.classList.toggle("presenting", on);
+  $("exit-present").style.display = on ? "inline-flex" : "none";
+  try {
+    if (on && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  } catch { /* fullscreen unavailable */ }
+  if (CITY_READY) setTimeout(() => window.City._apply(), 60);
+}
+$("btn-present").onclick = () => setPresent(true);
+$("exit-present").onclick = () => setPresent(false);
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && document.body.classList.contains("presenting")) setPresent(false);
+});
+
 function drawer(on) { $("drawer").classList.toggle("open", on); $("scrim").classList.toggle("open", on); }
 $("btn-advanced").onclick = () => drawer(true);
 $("drawer-close").onclick = () => drawer(false);
