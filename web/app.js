@@ -154,6 +154,67 @@ function renderScenario() {
   $("scn-step").textContent = last ? last.message : (sc.narrative || "");
 }
 
+// ---- defended vs undefended comparison ----
+const CMP_GLYPH = { power_gen: "⚡", substation: "🔌", water_treatment: "💧", water_pumping: "🚰",
+  fuel_depot: "⛽", hospital: "🏥", government: "🏛️", airport: "✈️", telecom: "📡" };
+const sevPill = (s) => `<span class="sev ${s}">${s}</span>`;
+const fmtRestore = (m) => m.restore_capped ? `>${m.restore_cap} min` : `${m.restore_min} min`;
+const facHrs = (min) => (min / 60).toFixed(1);
+
+function cmpColumn(side, m) {
+  const strip = m.facility_worst.map((f) =>
+    `<span class="cmp-fac ${f.status}" title="${f.name}: ${f.status.toUpperCase()}">${CMP_GLYPH[f.kind] || "■"}</span>`).join("");
+  const landed = (m.score.hit || 0) + (m.score.mitigated || 0);
+  const row = (k, v, cls = "") => `<div class="cmp-row"><span class="ck">${k}</span><span class="cv ${cls}">${v}</span></div>`;
+  return `<div class="cmp-col ${side === "undef" ? "cu" : "cd"}">
+    <div class="cmp-col-h"><span class="cmp-dot"></span>${side === "undef" ? "UNDEFENDED" : "DEFENDED — recommended posture"}</div>
+    <div class="cmp-sev">${sevPill(m.worst_severity)}</div>
+    <div class="cmp-fac-strip">${strip}</div>
+    ${row("Peak lives at risk", m.peak_lives_at_risk, m.peak_lives_at_risk >= 25 ? "bad" : m.peak_lives_at_risk > 0 ? "warn" : "good")}
+    ${row("Town without power (peak)", m.peak_pop_no_power_pct + "%", m.peak_pop_no_power_pct >= 50 ? "bad" : m.peak_pop_no_power_pct > 0 ? "warn" : "good")}
+    ${row("Town without water (peak)", m.peak_pop_no_water_pct + "%", m.peak_pop_no_water_pct >= 50 ? "bad" : m.peak_pop_no_water_pct > 0 ? "warn" : "good")}
+    ${row("Facility outage", facHrs(m.outage_facility_min) + " facility-hrs", m.outage_facility_min > 0 ? "warn" : "good")}
+    ${row("Time to full restoration", fmtRestore(m), m.restore_capped || m.restore_min > 120 ? "warn" : "good")}
+    ${row("Attacks landed", `${landed} / ${m.score.attempts || 0}`, landed > 0 ? "bad" : "good")}
+  </div>`;
+}
+
+function renderCompare(data) {
+  const sgs = data.safeguards_modeled.map((s) => s.name).join(" · ") || "resilience baseline";
+  $("cmp-sub").innerHTML = `<b>${data.title}</b> <span class="cmp-srcpill">${data.source === "ai" ? "AI" : "parser"}</span>
+    <div class="cmp-modeled">Modeled posture: ${sgs}</div>`;
+  $("cmp-body").innerHTML = cmpColumn("undef", data.undefended) +
+    `<div class="cmp-vs">vs</div>` + cmpColumn("def", data.defended);
+
+  const d = data.deltas;
+  const chip = (big, lbl) => `<div class="cmp-chip"><div class="cmp-chip-v">${big}</div><div class="cmp-chip-k">${lbl}</div></div>`;
+  const sevArrow = `${sevPill(d.sev_from)} <span class="cmp-arrow">→</span> ${sevPill(d.sev_to)}`;
+  $("cmp-foot").innerHTML =
+    `<div class="cmp-roi-title">Safeguard return — what the recommended posture prevents</div>
+     <div class="cmp-roi-sev">Worst-case severity ${sevArrow}</div>
+     <div class="cmp-chips">
+       ${chip(d.lives_avoided, "lives taken off risk")}
+       ${chip(d.pop_power_pts + " pts", "less of town blacked out")}
+       ${chip(d.pop_water_pts + " pts", "less of town without water")}
+       ${chip(facHrs(d.outage_min_avoided), "facility-hrs of outage avoided")}
+       ${chip(d.restore_faster_min + " min", "faster to full restoration")}
+       ${chip(`${d.attacks_stopped}/${d.attacks_total}`, "attacks blocked or blunted")}
+     </div>`;
+  $("cmp-scrim").classList.add("open");
+}
+
+async function runCompare() {
+  const text = $("scn-text").value.trim();
+  if (!text) return toast("Describe a scenario first.", true);
+  const b = $("scn-compare"); b.disabled = true; b.textContent = "… modeling";
+  try {
+    const r = await post("/api/scenario/compare", { text, use_ai: $("scn-ai").checked });
+    if (!r.ok) return toast(`✗ ${r.error}`, true);
+    renderCompare(r);
+  } catch (e) { toast("✗ comparison failed", true); }
+  finally { b.disabled = false; b.textContent = "⚖ Compare"; }
+}
+
 // ---- main ----
 function render(snap) {
   const first = STATE === null;
@@ -174,6 +235,12 @@ $("btn-cyber").onclick = async () => {
   toast(r.ok ? "✓ cyber technique executed" : (r.blocked ? "🛡 blocked by defense" : `✗ ${r.error}`), !r.ok && !r.blocked);
 };
 $("scn-run").onclick = runScenario;
+$("scn-compare").onclick = runCompare;
+function cmpClose() { $("cmp-scrim").classList.remove("open"); }
+$("cmp-close").onclick = cmpClose;
+$("cmp-print").onclick = () => window.print();
+$("cmp-scrim").onclick = (e) => { if (e.target === $("cmp-scrim")) cmpClose(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") cmpClose(); });
 $("scn-text").addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") runScenario(); });
 $("zin").onclick = () => window.City.zoomBy(1.25);
 $("zout").onclick = () => window.City.zoomBy(0.8);

@@ -392,6 +392,96 @@ select:focus, input:focus { outline: none; border-color: rgba(45,212,191,.5); bo
 .notice { font-size: .72rem; color: var(--faint); padding: 10px 18px; border-top: 1px solid var(--glass-brd2); }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .62; } }
 
+/* ============================ compare overlay =========================== */
+/* secondary "Compare" button next to Run */
+button.run.run-2 {
+  background: rgba(45,212,191,.08); color: var(--accent);
+  border: 1px solid rgba(45,212,191,.4); box-shadow: none;
+}
+button.run.run-2:hover { background: rgba(45,212,191,.16); border-color: var(--accent); filter: none; }
+
+.cmp-scrim {
+  position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 28px;
+  background: rgba(3,6,10,.68); backdrop-filter: blur(6px);
+  opacity: 0; pointer-events: none; transition: opacity .25s;
+}
+.cmp-scrim.open { opacity: 1; pointer-events: auto; }
+.cmp-modal {
+  width: min(1000px, 96vw); max-height: 92vh; overflow: auto; padding: 22px 24px;
+  transform: translateY(8px) scale(.99); transition: transform .28s cubic-bezier(.3,.9,.3,1);
+}
+.cmp-scrim.open .cmp-modal { transform: none; }
+.cmp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
+.cmp-head h2 { margin: 0; }
+.cmp-head-actions { display: flex; gap: 8px; flex: none; }
+.cmp-head-actions button { padding: 7px 11px; border-radius: var(--r-sm); font-weight: 600;
+  background: rgba(255,255,255,.04); border: 1px solid var(--glass-brd2); color: var(--muted); cursor: pointer; }
+.cmp-head-actions button:hover { color: #fff; border-color: rgba(45,212,191,.45); }
+.cmp-sub { margin: 10px 0 4px; font-size: .9rem; color: var(--ink-2); }
+.cmp-sub b { color: var(--ink); }
+.cmp-srcpill { font-size: .56rem; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent-ink);
+  background: var(--accent); padding: 2px 7px; border-radius: 6px; font-weight: 800; margin-left: 6px; vertical-align: middle; }
+.cmp-modeled { margin-top: 6px; font-size: .76rem; color: var(--muted); line-height: 1.5; }
+
+.cmp-body { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: stretch;
+  margin: 18px 0 20px; }
+.cmp-vs { align-self: center; font-weight: 800; color: var(--faint); font-size: .8rem; letter-spacing: 1px; }
+.cmp-col { min-width: 0; padding: 16px; border-radius: var(--r-md); position: relative; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.008));
+  border: 1px solid var(--glass-brd2); }
+.cmp-col::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; }
+.cmp-col.cu::before { background: linear-gradient(90deg, #f05252, #fb923c); }
+.cmp-col.cd::before { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+.cmp-col-h { font-size: .66rem; font-weight: 800; text-transform: uppercase; letter-spacing: 1.2px;
+  color: var(--muted); display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cmp-dot { width: 9px; height: 9px; border-radius: 50%; }
+.cmp-col.cu .cmp-dot { background: #f05252; box-shadow: 0 0 10px rgba(240,82,82,.6); }
+.cmp-col.cd .cmp-dot { background: var(--accent); box-shadow: 0 0 10px rgba(45,212,191,.6); }
+.cmp-sev { text-align: center; margin-bottom: 12px; }
+.cmp-sev .sev { font-size: .82rem; padding: 7px 18px; }
+
+.cmp-fac-strip { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-bottom: 14px; }
+.cmp-fac { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; font-size: .95rem;
+  border: 1px solid var(--glass-brd2); }
+.cmp-fac.ok       { background: rgba(52,211,153,.08); border-color: rgba(52,211,153,.25); }
+.cmp-fac.degraded { background: rgba(246,181,62,.12); border-color: rgba(246,181,62,.4); }
+.cmp-fac.down     { background: rgba(240,82,82,.14); border-color: rgba(240,82,82,.5); box-shadow: 0 0 10px rgba(240,82,82,.25); }
+
+.cmp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 0; border-top: 1px solid var(--glass-brd2); font-size: .84rem; }
+.cmp-row:first-of-type { border-top: none; }
+.cmp-row .ck { color: var(--muted); min-width: 0; }
+.cmp-row .cv { font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .3px; white-space: nowrap; flex: none; }
+.cmp-row .cv.bad { color: var(--alert); } .cmp-row .cv.warn { color: var(--warn); } .cmp-row .cv.good { color: var(--ok); }
+
+.cmp-foot { border-top: 1px solid var(--glass-brd); padding-top: 18px; }
+.cmp-roi-title { font-size: .7rem; text-transform: uppercase; letter-spacing: 1.4px; color: #a9bbd4; font-weight: 700; margin-bottom: 8px; }
+.cmp-roi-sev { font-size: .9rem; color: var(--ink-2); margin-bottom: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cmp-roi-sev .sev { font-size: .72rem; padding: 4px 12px; }
+.cmp-arrow { color: var(--accent); font-weight: 800; }
+.cmp-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
+.cmp-chip { padding: 14px 12px; border-radius: var(--r-md); text-align: center;
+  background: linear-gradient(180deg, rgba(45,212,191,.1), rgba(45,212,191,.03));
+  border: 1px solid rgba(45,212,191,.28); }
+.cmp-chip-v { font-size: 1.6rem; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: .3px;
+  text-shadow: 0 0 20px rgba(45,212,191,.35); }
+.cmp-chip-k { font-size: .72rem; color: var(--ink-2); margin-top: 4px; line-height: 1.35; }
+
+@media (max-width: 720px) {
+  .cmp-body { grid-template-columns: 1fr; }
+  .cmp-vs { justify-self: center; }
+  .cmp-chips { grid-template-columns: 1fr 1fr; }
+}
+
+/* print just the comparison card as a clean leave-behind */
+@media print {
+  body { background: #fff !important; }
+  body::before, header.topbar, main.stage, #drawer, #scrim, #toast { display: none !important; }
+  .cmp-scrim { position: static; opacity: 1; pointer-events: auto; background: none; backdrop-filter: none; padding: 0; display: block; }
+  .cmp-modal { width: 100%; max-height: none; box-shadow: none; border: none; backdrop-filter: none; color: #0a0e14; }
+  .cmp-head-actions { display: none !important; }
+}
+
 /* ============================ responsive ================================ */
 @media (max-width: 640px) {
   header.topbar { gap: 10px; padding: 11px 14px; }

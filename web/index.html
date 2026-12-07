@@ -32,6 +32,7 @@
     <textarea id="scn-text" rows="3" placeholder="Describe a scenario in plain English — e.g. “A truck rams the Midtown substation and a construction crew cuts the water main to the hospital, while backup power is deployed at critical sites.”"></textarea>
     <div class="hero-row">
       <div id="scn-presets" class="chips"></div>
+      <button id="scn-compare" class="run run-2" title="Model the same scenario undefended vs. with recommended safeguards">⚖ Compare</button>
       <button id="scn-run" class="run">▶ Run Scenario</button>
     </div>
     <div id="scn-strip" class="narr-strip" style="display:none">
@@ -96,6 +97,24 @@
     </div>
   </div>
 </aside>
+
+<!-- defended vs undefended comparison overlay -->
+<div id="cmp-scrim" class="cmp-scrim">
+  <div class="cmp-modal card glass" role="dialog" aria-label="Safeguard impact comparison">
+    <div class="cmp-head">
+      <div>
+        <h2>Safeguard Impact — Defended vs. Undefended</h2>
+        <div id="cmp-sub" class="cmp-sub"></div>
+      </div>
+      <div class="cmp-head-actions">
+        <button id="cmp-print" class="ghost" title="Print / save as PDF">🖨 Print</button>
+        <button id="cmp-close" class="ghost">✕</button>
+      </div>
+    </div>
+    <div id="cmp-body" class="cmp-body"></div>
+    <div id="cmp-foot" class="cmp-foot"></div>
+  </div>
+</div>
 
 <div id="toast" class="toast" style="display:none"></div>
 <script src="/static/city.js"></script>

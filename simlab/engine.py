@@ -273,6 +273,113 @@ class SimEngine:
             sc["done"] = True
             self._log("scenario", "BRIEF", "Scenario playthrough complete.", "info")
 
+    # -- defended vs undefended comparison -----------------------------------
+    _ST_RANK = {"ok": 0, "degraded": 1, "down": 2}
+    _RESILIENCE = ("backup_power", "redundant_feed", "rapid_response")
+
+    def recommended_safeguards(self, scn):
+        """The modeled 'defended posture' for a scenario: safeguards that counter
+        the events it uses, plus generic resilience, plus any the scenario names."""
+        events_used = {s["event"] for s in scn.get("steps", []) if s.get("op") == "event"}
+        rel = set()
+        for sid, s in self.safeguards.items():
+            for key in ("blocks", "mitigates", "detects"):
+                if events_used & set(s.get(key, [])):
+                    rel.add(sid)
+        rel |= {r for r in self._RESILIENCE if r in self.safeguards}
+        rel |= {s for s in scn.get("safeguards", []) if s in self.safeguards}
+        return rel
+
+    def _sim_run(self, scn, safeguards, cap=1200):
+        """Run one compiled scenario headlessly to settlement; return metrics.
+        Uses a throwaway engine so live state is untouched."""
+        eng = SimEngine()
+        eng.load_town(world.default_town())
+        for sid in safeguards:
+            if sid in eng.safeguards:
+                eng.safeguards_on.add(sid)
+        eng._recompute()
+        for step in scn.get("steps", []):
+            if step.get("op") == "event":
+                eng.apply_event(step["event"], step["target"])
+            elif step.get("op") == "cyber":
+                eng.apply_cyber(step["technique"], step["facility"])
+
+        peak_lives = 0
+        worst = "nominal"
+        peak_pow = peak_wat = 0
+        outage_min = 0
+        worst_fac = {fid: "ok" for fid in eng.town["facilities"]}
+        ms = {"blackout": None, "water_loss": None, "hospital_dark": None, "airport_closed": None}
+        restore = None
+        while True:
+            d = eng.derived
+            peak_lives = max(peak_lives, d["lives_at_risk"])
+            if world.SEV_RANK[d["severity"]] > world.SEV_RANK[worst]:
+                worst = d["severity"]
+            peak_pow = max(peak_pow, d["pop_no_power_pct"])
+            peak_wat = max(peak_wat, d["pop_no_water_pct"])
+            for fid, s in d["facility_status"].items():
+                if s["status"] == "down":
+                    outage_min += 1
+                if self._ST_RANK[s["status"]] > self._ST_RANK[worst_fac.get(fid, "ok")]:
+                    worst_fac[fid] = s["status"]
+            conds = {"blackout": not d["grid_ok"], "water_loss": not d["water_ok"],
+                     "hospital_dark": not d["hospital_powered"],
+                     "airport_closed": d["airport_status"] == "closed"}
+            for k, on in conds.items():
+                if on and ms[k] is None:
+                    ms[k] = eng.tick
+            remaining = any(f.get("repair_min", 0) > 0 for f in eng.town["facilities"].values()) \
+                or any(ln.get("cut") and ln.get("repair_min", 0) > 0 for ln in eng.town["links"])
+            if not remaining:
+                restore = eng.tick
+                break
+            if eng.tick >= cap:
+                restore = None
+                break
+            eng.step()
+
+        return {
+            "worst_severity": worst, "peak_lives_at_risk": peak_lives,
+            "peak_pop_no_power_pct": peak_pow, "peak_pop_no_water_pct": peak_wat,
+            "outage_facility_min": outage_min,
+            "restore_min": restore, "restore_capped": restore is None, "restore_cap": cap,
+            "milestones": ms, "score": dict(eng.score),
+            "facility_worst": [{"id": fid, "name": eng.town["facilities"][fid]["name"],
+                                "kind": eng.town["facilities"][fid]["kind"], "status": st}
+                               for fid, st in worst_fac.items()],
+        }
+
+    def compare_scenario(self, scn):
+        """Run the scenario undefended and under the recommended posture; return
+        both columns and the safeguard ROI deltas."""
+        rec = self.recommended_safeguards(scn)
+        undef = self._sim_run(scn, set())
+        deff = self._sim_run(scn, rec)
+
+        def restore_val(m):
+            return (m["restore_cap"] if m["restore_capped"] else m["restore_min"]) or 0
+
+        deltas = {
+            "lives_avoided": undef["peak_lives_at_risk"] - deff["peak_lives_at_risk"],
+            "pop_power_pts": undef["peak_pop_no_power_pct"] - deff["peak_pop_no_power_pct"],
+            "pop_water_pts": undef["peak_pop_no_water_pct"] - deff["peak_pop_no_water_pct"],
+            "outage_min_avoided": undef["outage_facility_min"] - deff["outage_facility_min"],
+            "restore_faster_min": restore_val(undef) - restore_val(deff),
+            "attacks_stopped": deff["score"].get("blocked", 0) + deff["score"].get("mitigated", 0),
+            "attacks_total": deff["score"].get("attempts", 0),
+            "sev_from": undef["worst_severity"], "sev_to": deff["worst_severity"],
+        }
+        return {
+            "title": scn.get("title", "Scenario"),
+            "narrative": scn.get("narrative", ""),
+            "source": scn.get("source", "on-device"),
+            "safeguards_modeled": [{"id": s, "name": self.safeguards[s]["name"]}
+                                   for s in sorted(rec)],
+            "undefended": undef, "defended": deff, "deltas": deltas,
+        }
+
     # -- report --------------------------------------------------------------
     def build_report(self):
         d = self.derived

@@ -134,6 +134,16 @@ async def scenario_nl_run(payload: dict):
     return {"ok": True, **res, "safeguards": scn.get("safeguards", []), "steps_detail": scn.get("steps", [])}
 
 
+@app.post("/api/scenario/compare")
+def scenario_compare(payload: dict):
+    text = (payload.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "describe a scenario first"}
+    use_ai = NL_AI and payload.get("use_ai", True)
+    scn = scenario_nl.compile(text, use_ai=use_ai)
+    return {"ok": True, **engine.compare_scenario(scn)}
+
+
 @app.get("/api/report")
 def report_json():
     return engine.build_report()
