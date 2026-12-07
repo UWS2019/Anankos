@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import time
+from copy import deepcopy
 from pathlib import Path
 
 from . import world
@@ -33,7 +34,23 @@ class SimEngine:
         self.safeguards = world.load_safeguards()
         self.cyber = {t["id"]: t for t in json.loads((DATA / "cyber.json").read_text())["techniques"]}
         self.defenses = {d["id"]: d for d in json.loads((DATA / "defenses.json").read_text())["defenses"]}
+        # engagement/branding metadata for the assessment report (persists across resets)
+        self.report_meta = {
+            "firm": "CDCI-ST",
+            "firm_full": "Civilian Defense Critical Infrastructure-Support Team",
+            "client": "", "site": "", "prepared_by": "", "engagement": "",
+            "classification": "CONFIDENTIAL — FOR CLIENT USE",
+            "accent": "#0f766e",
+        }
         self.reset()
+
+    def set_report_meta(self, payload):
+        allowed = {"firm", "firm_full", "client", "site", "prepared_by",
+                   "engagement", "classification", "accent"}
+        for k, v in (payload or {}).items():
+            if k in allowed and isinstance(v, str):
+                self.report_meta[k] = v.strip()
+        return {"ok": True, "meta": self.report_meta}
 
     # -- lifecycle -----------------------------------------------------------
     def reset(self):
@@ -41,6 +58,7 @@ class SimEngine:
 
     def load_town(self, town, msg="Town loaded."):
         self.town = town
+        self._pristine_town = deepcopy(town)  # clean baseline for headless comparisons
         self.tick = 0
         self.running = False
         self.events = []
@@ -294,7 +312,7 @@ class SimEngine:
         """Run one compiled scenario headlessly to settlement; return metrics.
         Uses a throwaway engine so live state is untouched."""
         eng = SimEngine()
-        eng.load_town(world.default_town())
+        eng.load_town(deepcopy(getattr(self, "_pristine_town", None) or world.default_town()))
         for sid in safeguards:
             if sid in eng.safeguards:
                 eng.safeguards_on.add(sid)
@@ -395,9 +413,50 @@ class SimEngine:
             facs.append({"name": f["name"], "kind": world.FACILITY_KINDS[f["kind"]]["label"],
                          "status": st.get("status", "ok"), "repair_min": st.get("repair_min", 0)})
         s = self.score
-        recs = [{"id": sid, "name": self.safeguards[sid]["name"], "desc": self.safeguards[sid].get("desc", "")}
-                for sid in self.safeguards if sid not in self.safeguards_on]
+
+        # embed a defended-vs-undefended comparison for the active scenario
+        scn = None
+        if self.scenario and self.scenario.get("steps"):
+            scn = {"title": self.scenario.get("title", "Scenario"),
+                   "narrative": self.scenario.get("narrative", ""),
+                   "source": self.scenario.get("source", "on-device"),
+                   "steps": self.scenario["steps"], "safeguards": sorted(self.safeguards_on)}
+        comparison = self.compare_scenario(scn) if scn else None
+
+        # prioritized remediation: rank the not-yet-deployed safeguards
+        events_used = {st["event"] for st in (scn["steps"] if scn else []) if st.get("op") == "event"}
+
+        def _priority(sid):
+            sg = self.safeguards[sid]
+            blocks = events_used & set(sg.get("blocks", []))
+            mitig = events_used & set(sg.get("mitigates", []))
+            det = events_used & set(sg.get("detects", []))
+            if blocks:
+                return ("High", "Blocks the attack", 0)
+            if mitig:
+                return ("High", "Limits the damage", 1)
+            if det:
+                return ("Medium", "Speeds detection & response", 2)
+            if sid in self._RESILIENCE:
+                return ("Medium", "Adds resilience / ride-through", 3)
+            return ("Low", "General hardening", 4)
+
+        recs = []
+        for sid in self.safeguards:
+            if sid in self.safeguards_on:
+                continue
+            prio, action, rank = _priority(sid)
+            recs.append({"id": sid, "name": self.safeguards[sid]["name"],
+                         "desc": self.safeguards[sid].get("desc", ""),
+                         "priority": prio, "action": action, "_rank": rank})
+        recs.sort(key=lambda r: r["_rank"])
+        for r in recs:
+            r.pop("_rank", None)
+
+        meta = dict(self.report_meta)
+        meta.setdefault("site", "")
         return {
+            "meta": meta,
             "generated_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()),
             "town": self.town.get("name", "Marin"), "duration_min": self.tick,
             "worst_severity": self.worst_sev, "peak_lives_at_risk": self.peak_lives,
@@ -408,7 +467,7 @@ class SimEngine:
             "milestones": milestones, "actions": actions, "action_count": len(actions),
             "timeline": timeline, "facilities": facs,
             "safeguards_deployed": [self.safeguards[s]["name"] for s in self.safeguards_on],
-            "score": s, "recommendations": recs,
+            "score": s, "recommendations": recs, "comparison": comparison,
         }
 
     # -- serialization -------------------------------------------------------

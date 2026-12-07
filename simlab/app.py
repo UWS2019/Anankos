@@ -144,6 +144,16 @@ def scenario_compare(payload: dict):
     return {"ok": True, **engine.compare_scenario(scn)}
 
 
+@app.get("/api/report/meta")
+def report_meta_get():
+    return engine.report_meta
+
+
+@app.post("/api/report/meta")
+def report_meta_set(payload: dict):
+    return engine.set_report_meta(payload)
+
+
 @app.get("/api/report")
 def report_json():
     return engine.build_report()

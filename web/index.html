@@ -116,6 +116,32 @@
   </div>
 </div>
 
+<!-- report / engagement details -->
+<div id="rpt-scrim" class="cmp-scrim">
+  <div class="rpt-modal card glass" role="dialog" aria-label="Assessment report details">
+    <div class="cmp-head">
+      <div><h2>Assessment Report</h2>
+        <div class="cmp-sub">Engagement details appear on the printable leave-behind. The defended-vs-undefended comparison is embedded when a scenario is loaded.</div>
+      </div>
+      <button id="rpt-close" class="ghost">✕</button>
+    </div>
+    <div class="rpt-grid">
+      <label class="rpt-f"><span>Prepared for (client)</span><input id="rpt-client" placeholder="e.g. Port Authority of Marin County"></label>
+      <label class="rpt-f"><span>Site / town</span><input id="rpt-site" placeholder="defaults to the loaded town"></label>
+      <label class="rpt-f"><span>Engagement</span><input id="rpt-engagement" placeholder="e.g. 2026 Resilience Assessment"></label>
+      <label class="rpt-f"><span>Prepared by</span><input id="rpt-prepared" placeholder="your name / team"></label>
+      <label class="rpt-f"><span>Firm name</span><input id="rpt-firm" placeholder="CDCI-ST"></label>
+      <label class="rpt-f"><span>Firm (full)</span><input id="rpt-firmfull" placeholder="Civilian Defense Critical Infrastructure-Support Team"></label>
+      <label class="rpt-f"><span>Classification banner</span><input id="rpt-class" placeholder="CONFIDENTIAL — FOR CLIENT USE"></label>
+      <label class="rpt-f"><span>Brand accent</span><span id="rpt-swatches" class="rpt-swatches"></span></label>
+    </div>
+    <div class="rpt-actions">
+      <button id="rpt-cancel" class="ghost">Cancel</button>
+      <button id="rpt-generate" class="run">📄 Generate report</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast" style="display:none"></div>
 <script src="/static/city.js"></script>
 <script src="/static/app.js"></script>

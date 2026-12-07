@@ -473,6 +473,28 @@ button.run.run-2:hover { background: rgba(45,212,191,.16); border-color: var(--a
   .cmp-chips { grid-template-columns: 1fr 1fr; }
 }
 
+/* report / engagement details modal */
+.rpt-modal { width: min(680px, 96vw); max-height: 92vh; overflow: auto; padding: 22px 24px;
+  transform: translateY(8px) scale(.99); transition: transform .28s cubic-bezier(.3,.9,.3,1); }
+.cmp-scrim.open .rpt-modal { transform: none; }
+.rpt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin: 16px 0 20px; }
+.rpt-f { display: flex; flex-direction: column; gap: 5px; }
+.rpt-f span { font-size: .66rem; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; font-weight: 600; }
+.rpt-f input { width: 100%; font: inherit; color: var(--ink); background: rgba(5,9,15,.55);
+  border: 1px solid var(--glass-brd2); border-radius: var(--r-sm); padding: 9px 10px; }
+.rpt-f input::placeholder { color: var(--faint); }
+.rpt-f input:focus { outline: none; border-color: rgba(45,212,191,.5); box-shadow: 0 0 0 3px rgba(45,212,191,.1); }
+.rpt-swatches { display: flex; gap: 8px; align-items: center; height: 38px; }
+.rpt-sw { width: 26px; height: 26px; border-radius: 7px; cursor: pointer; border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); transition: transform .12s; }
+.rpt-sw:hover { transform: scale(1.1); }
+.rpt-sw.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+.rpt-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.rpt-actions .ghost { padding: 11px 18px; border-radius: var(--r-md); background: rgba(255,255,255,.04);
+  border: 1px solid var(--glass-brd2); color: var(--muted); font-weight: 600; cursor: pointer; }
+.rpt-actions .ghost:hover { color: #fff; border-color: rgba(45,212,191,.4); }
+@media (max-width: 560px) { .rpt-grid { grid-template-columns: 1fr; } }
+
 /* print just the comparison card as a clean leave-behind */
 @media print {
   body { background: #fff !important; }

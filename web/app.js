@@ -215,6 +215,39 @@ async function runCompare() {
   finally { b.disabled = false; b.textContent = "⚖ Compare"; }
 }
 
+// ---- assessment report (engagement details) ----
+const RPT_ACCENTS = ["#0f766e", "#2dd4bf", "#2563eb", "#7c3aed", "#b91c1c", "#334155"];
+let RPT_ACCENT = RPT_ACCENTS[0];
+function paintSwatches() {
+  $("rpt-swatches").innerHTML = RPT_ACCENTS.map((c) =>
+    `<span class="rpt-sw ${c === RPT_ACCENT ? "on" : ""}" data-c="${c}" style="background:${c}"></span>`).join("");
+  $("rpt-swatches").querySelectorAll("[data-c]").forEach((el) => el.onclick = () => {
+    RPT_ACCENT = el.dataset.c; paintSwatches();
+  });
+}
+async function openReport() {
+  try {
+    const m = await (await fetch("/api/report/meta")).json();
+    $("rpt-client").value = m.client || ""; $("rpt-site").value = m.site || "";
+    $("rpt-engagement").value = m.engagement || ""; $("rpt-prepared").value = m.prepared_by || "";
+    $("rpt-firm").value = m.firm || ""; $("rpt-firmfull").value = m.firm_full || "";
+    $("rpt-class").value = m.classification || ""; RPT_ACCENT = m.accent || RPT_ACCENTS[0];
+  } catch { /* defaults */ }
+  paintSwatches();
+  $("rpt-scrim").classList.add("open");
+}
+function rptClose() { $("rpt-scrim").classList.remove("open"); }
+async function generateReport() {
+  const meta = {
+    client: $("rpt-client").value, site: $("rpt-site").value, engagement: $("rpt-engagement").value,
+    prepared_by: $("rpt-prepared").value, firm: $("rpt-firm").value || "CDCI-ST",
+    firm_full: $("rpt-firmfull").value, classification: $("rpt-class").value, accent: RPT_ACCENT,
+  };
+  await post("/api/report/meta", meta);
+  rptClose();
+  window.open("/api/report.html", "_blank");
+}
+
 // ---- main ----
 function render(snap) {
   const first = STATE === null;
@@ -228,7 +261,11 @@ $("btn-start").onclick = () => post("/api/sim/start");
 $("btn-pause").onclick = () => post("/api/sim/pause");
 $("btn-reset").onclick = () => post("/api/sim/reset");
 $("btn-restore").onclick = () => post("/api/restore");
-$("btn-report").onclick = () => window.open("/api/report.html", "_blank");
+$("btn-report").onclick = openReport;
+$("rpt-close").onclick = rptClose;
+$("rpt-cancel").onclick = rptClose;
+$("rpt-generate").onclick = generateReport;
+$("rpt-scrim").onclick = (e) => { if (e.target === $("rpt-scrim")) rptClose(); };
 $("btn-launch").onclick = launch;
 $("btn-cyber").onclick = async () => {
   const r = await post("/api/cyber", { technique: $("cy-tech").value, facility: $("cy-fac").value });
@@ -240,7 +277,7 @@ function cmpClose() { $("cmp-scrim").classList.remove("open"); }
 $("cmp-close").onclick = cmpClose;
 $("cmp-print").onclick = () => window.print();
 $("cmp-scrim").onclick = (e) => { if (e.target === $("cmp-scrim")) cmpClose(); };
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") cmpClose(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { cmpClose(); rptClose(); } });
 $("scn-text").addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") runScenario(); });
 $("zin").onclick = () => window.City.zoomBy(1.25);
 $("zout").onclick = () => window.City.zoomBy(0.8);
