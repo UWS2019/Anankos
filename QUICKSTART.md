@@ -1,78 +1,59 @@
-# Anankos Sim Lab — Quickstart
+# CDCI-ST Simulation Lab — Quickstart
 
-A self-contained critical-infrastructure consequence simulator. Everything runs
-locally; nothing touches real systems.
+Scenario-first consequence simulator for a town's core utilities. Everything
+runs locally; nothing touches real systems.
 
 ## 1. Run it
 
-**Windows:** double-click **`start.bat`**
-**Mac / Linux:** `./start.sh`
+**Windows:** double-click **`start.bat`**  ·  **Mac/Linux:** `./start.sh`
 
-First run creates a Python virtual environment and installs two packages
-(FastAPI + Uvicorn), opens your browser, and starts the server on
-**http://127.0.0.1:47811**. (Requires Python 3.10+ installed and on PATH.)
+First run creates a virtual environment, installs FastAPI + Uvicorn, opens your
+browser, and serves on **http://127.0.0.1:47811**. (Python 3.10+ on PATH.)
 
-> Reach it from your phone: install Tailscale on this machine and your phone,
-> `tailscale up` on both, then open the Tailscale URL the launcher prints.
-> Keep it on your private tailnet — don't port-forward to the internet.
+> Phone access: install Tailscale on this machine and your phone, `tailscale up`
+> on both, and open the `100.x` URL the launcher prints. Keep it on your private
+> tailnet — don't port-forward.
 
-## 2. A 5-minute test drive
+## 2. A 5-minute drive
 
-1. **Describe a scenario** — in the **Scenario Console** at the top, click a
-   preset chip (e.g. *Telecom supply-chain compromise*) or type your own in
-   plain English, then press **▶ Run Scenario**. The lab compiles it into a
-   MITRE-tagged kill chain and **auto-plays it** on the sand table — watch the
-   narration strip and the city react to **CATASTROPHIC**. (⌘/Ctrl-Enter runs it.)
-2. **Try your own words** — e.g. *"An attacker finds the water plant's dosing
-   controller exposed to the internet and drives the chlorine dose unsafe,"* or
-   *"Cut the fiber, jam the microwave and cellular links, and spoof GPS."* The
-   parser works fully offline; set `ANANKOS_API_KEY` for richer AI parsing.
-3. **Report** — click **📄 Report** (top bar) for a printable assessment with
-   the attack narrative, ATT&CK coverage, and D3FEND recommendations.
-4. **Go manual (optional)** — click **⚙ Advanced** to open the drawer with the
-   ATT&CK console, Blue-Team D3FEND defenses, Findings authoring, and the OT
-   Protocol/Modbus card. Deploy defenses, then re-run a scenario to see the
-   before/after (e.g. segmentation blocks the telecom pivot).
-5. **Build a client site** — click **🧩 Builder**. Add/remove facilities, drag
-   to position, rename, then **Run in Simulator**. **Save** it as a JSON "site
-   pack" to reload later.
+1. **Describe a scenario** — in the **Scenario Console**, click a preset (e.g.
+   *Substation strike + water main dig-in*) or type your own in plain English,
+   then **▶ Run Scenario**. Watch it auto-play on the sand table to
+   **CATASTROPHIC**. (⌘/Ctrl-Enter runs it.)
+2. **Launch a single attack** — in **Launch Physical Attack**, pick an event
+   (Vehicle / Construction / Drone / Theft) and a target, then **Launch Event**.
+   Facilities show status + a restoration timer; the cascade updates live.
+3. **Defend** — toggle **Physical Safeguards** (bollards, counter-UAS, backup
+   power, rapid response…), then re-run the same scenario and compare. Try
+   *Defended: hardened grid* to see events blocked.
+4. **Report** — **📄 Report** gives a printable assessment (severity, timeline,
+   facility status, recommended safeguards).
+5. **Cyber (optional)** — **⚙ Advanced** opens a MITRE ATT&CK cyber console +
+   D3FEND defenses.
+6. **Build a town** — **🧩 Builder**: add/remove/rename/position facilities
+   (links auto-wire), then **Run in Simulator**. Save/Load as JSON.
 
-## 3. Drive it with real OT tooling (optional)
+## 3. Try your own words
 
-A simulated Modbus/TCP endpoint runs on **port 15020**. The dashboard's
-*OT Protocol Endpoint* card shows the register map and copy-paste examples, e.g.
-with [pymodbus](https://pymodbus.readthedocs.io):
+- *"A drone strikes the power plant and then the substation."*
+- *"Copper thieves degrade the substation and vandals hit the water pumping station."*
+- *"A vehicle takes out the substation and saboteurs hit the fuel depot so the hospital runs dry."*
 
-```bash
-pip install pymodbus
-# poison the water: unit 2 (water), holding reg 1, value 150 = 15.0 ppm
-python -c "from pymodbus.client import ModbusTcpClient as C; c=C('127.0.0.1',port=15020); c.write_register(1,150,slave=2)"
-```
+The parser works fully offline; set `ANANKOS_API_KEY` for AI parsing.
 
-Writes land in the event log tagged `MODBUS` and drive the city — unless you've
-deployed `D3-OAM`, which rejects them.
-
-## 4. Run the tests
+## 4. Run the test
 
 ```bash
-# from the project folder, with the venv active (start.* creates .venv)
-python tests/parity.py    # physics regression (locks the cascade behavior)
-python tests/catalog.py   # catalog validation + site-build reproduction
+python tests/test_cdci.py
 ```
 
 ## 5. Where to tinker
 
-- **Add/adjust techniques:** `simlab/data/techniques.json`
-- **Add/adjust defenses:** `simlab/data/defenses.json`
-- **Facility templates & device defaults:** `simlab/data/templates.json`
-- **Archetype behaviors (physics):** `simlab/archetypes.py`
-- **Consequence scoring / severity:** `simlab/engine.py`
-- **Sand-table visuals:** `web/city.js`
-- **The Marin reference site:** `simlab/data/site_marin.json`
-
-See **README.md** for the full architecture. If you change physics, run
-`tests/parity.py` — it will tell you exactly what moved.
+- **Attack catalog:** `simlab/data/events.json`
+- **Safeguards:** `simlab/data/safeguards.json`
+- **The town:** `simlab/data/site_cdci.json`
+- **Cascade / consequence logic:** `simlab/world.py`
+- **Presets:** `simlab/data/scenarios.json`
 
 ---
-*Simulation only. Every device is an in-memory model; nothing here speaks a real
-control protocol or touches real equipment.*
+*Simulation only. Every facility and event is modeled in software.*

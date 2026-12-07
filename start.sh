@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Anankos Sim Lab - launcher for Linux/macOS (dev + Tailscale hosts)
+# CDCI-ST Simulation Lab - launcher for Linux/macOS (dev + Tailscale hosts)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -7,7 +7,7 @@ export ANANKOS_HOST="${ANANKOS_HOST:-0.0.0.0}"
 export ANANKOS_PORT="${ANANKOS_PORT:-47811}"
 
 echo "============================================"
-echo " ANANKOS SIM LAB  (training simulation only)"
+echo " CDCI-ST SIMULATION LAB  (training simulation only)"
 echo "============================================"
 
 if [ ! -d ".venv" ]; then
@@ -23,10 +23,8 @@ else
   source .venv/bin/activate
 fi
 
-export ANANKOS_MODBUS_PORT="${ANANKOS_MODBUS_PORT:-15020}"
 echo ""
 echo " Dashboard: http://127.0.0.1:${ANANKOS_PORT}"
-echo " Modbus/TCP (sim OT protocol): port ${ANANKOS_MODBUS_PORT}"
 if command -v tailscale >/dev/null 2>&1; then
   TSIP="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
   [ -n "${TSIP}" ] && echo " Tailscale: http://${TSIP}:${ANANKOS_PORT}   (open this on your phone)"

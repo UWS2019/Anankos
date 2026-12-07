@@ -1,0 +1,17 @@
+{
+  "comment": "Slim cyber attack set for the Advanced console. Each technique damages a facility (effect: offline|degraded), is MITRE ATT&CK-tagged, and is countered by the listed MITRE D3FEND defenses (defenses.json).",
+  "techniques": [
+    {"id": "T1486", "name": "Ransomware (Data Encrypted for Impact)", "effect": "offline", "repair": 360,
+     "desc": "Encrypts the facility's IT/OT systems, halting operations until restored.", "counters": ["D3-BDI", "D3-MFA", "D3-FEMP"]},
+    {"id": "T0816", "name": "Device Restart/Shutdown", "effect": "offline", "repair": 180,
+     "desc": "Forces controllers to shut down, dropping the process they govern.", "counters": ["D3-DRP", "D3-NTA"]},
+    {"id": "T0831", "name": "Manipulation of Control", "effect": "degraded", "repair": 120,
+     "desc": "Falsifies control actions, degrading the process.", "counters": ["D3-NTA", "D3-PVM"]},
+    {"id": "T0814", "name": "Denial of Service", "effect": "degraded", "repair": 120,
+     "desc": "Floods controllers so operators lose visibility and control.", "counters": ["D3-NTA"]},
+    {"id": "T1190", "name": "Exploit Public-Facing Application", "effect": "degraded", "repair": 150,
+     "desc": "Breaches an internet-facing system to disrupt operations.", "counters": ["D3-FEMP", "D3-BDI"]},
+    {"id": "T0880", "name": "Loss of Safety", "effect": "offline", "repair": 240,
+     "desc": "Defeats safety systems, forcing a protective trip/shutdown.", "counters": ["D3-SIS", "D3-PVM"]}
+  ]
+}

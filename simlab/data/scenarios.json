@@ -1,29 +1,17 @@
 {
-  "comment": "Example scenarios for the scenario console. Each 'text' is plain English the NL compiler turns into a playable attack sequence.",
+  "comment": "CDCI-ST preset scenarios. 'text' is plain English the compiler turns into a physical-event playthrough.",
   "presets": [
-    {
-      "title": "Telecom supply-chain compromise",
-      "text": "A ransomware crew breaches the regional telecom carrier and pivots through its trusted provider links into the power and water utilities, opening the main breaker and poisoning the water supply across the town."
-    },
-    {
-      "title": "Internet-exposed water controller",
-      "text": "An attacker finds the water treatment plant's chlorine dosing controller exposed to the internet with default credentials and drives the chlorine dose to an unsafe level."
-    },
-    {
-      "title": "Grid blackout via phishing",
-      "text": "A phishing email compromises the power plant's business network; the attacker pivots to the OT network and opens the main breaker, collapsing the grid."
-    },
-    {
-      "title": "Coordinated signal attack on telecom",
-      "text": "Adversaries cut the fiber backbone, jam the microwave and cellular backhaul, and spoof GPS timing to blind operators across every sector."
-    },
-    {
-      "title": "Airport radar and ILS takedown",
-      "text": "After breaching the airport network, the attacker stops the surveillance radar and disables the ILS navaids, closing the field to traffic."
-    },
-    {
-      "title": "Defended: provider pivot vs blue team",
-      "text": "With network segmentation, command authentication and traffic analysis deployed, a telecom carrier compromise attempts to pivot into the water utility and poison the supply."
-    }
+    {"title": "Substation strike + water main dig-in",
+     "text": "A vehicle rams the Midtown substation, collapsing the grid, while a construction crew severs the water main to the hospital."},
+    {"title": "Drone swarm on the grid",
+     "text": "Drones strike the power plant and then the substation, knocking out generation and distribution across the town."},
+    {"title": "Fuel sabotage during a blackout",
+     "text": "A vehicle takes out the substation and saboteurs hit the fuel depot, so the hospital's backup generators run dry."},
+    {"title": "Copper theft cascade",
+     "text": "Copper thieves and gunfire degrade the substation, and vandals sabotage the water pumping station."},
+    {"title": "Defended: hardened grid",
+     "text": "With bollards, counter-UAS, backup power and rapid response deployed, a truck rams the substation and a drone targets the fuel depot."},
+    {"title": "Ransomware on water treatment",
+     "text": "A ransomware crew encrypts the water treatment plant, halting clean-water production."}
   ]
 }

@@ -1,0 +1,32 @@
+{
+  "comment": "CDCI-ST physical attack catalog. An event targets a facility (scope=facility) or a line between facilities (scope=link). damage: offline | degraded | cut. repair is [min,max] minutes. blocked_by prevents it; mitigated_by reduces damage/repair; detected_by shortens repair.",
+  "events": [
+    {
+      "id": "vehicle", "name": "Vehicle collision", "icon": "🚚", "scope": "facility",
+      "damage": "offline", "repair": [120, 360],
+      "blocked_by": ["bollards"], "mitigated_by": ["rapid_response"], "detected_by": ["fencing_cctv"],
+      "targets": ["substation", "power_gen", "water_pumping", "water_treatment", "fuel_depot", "telecom", "government"],
+      "narr": "A vehicle slams into {name}, wrecking equipment on site."
+    },
+    {
+      "id": "digin", "name": "Construction dig-in", "icon": "🚜", "scope": "link",
+      "damage": "cut", "repair": [180, 600],
+      "blocked_by": ["markout"], "mitigated_by": ["redundant_feed", "rapid_response"], "detected_by": [],
+      "narr": "An excavator severs the {resource} line feeding {dst_name}."
+    },
+    {
+      "id": "drone", "name": "Drone strike / incursion", "icon": "🛸", "scope": "facility",
+      "damage": "offline", "repair": [240, 720],
+      "blocked_by": ["counter_uas"], "mitigated_by": ["standoff", "rapid_response"], "detected_by": [],
+      "targets": ["substation", "power_gen", "fuel_depot", "water_treatment", "telecom", "hospital", "government", "airport"],
+      "narr": "A drone strikes {name}, igniting a fire and knocking it offline."
+    },
+    {
+      "id": "theft", "name": "Theft / vandalism / sabotage", "icon": "🔧", "scope": "facility",
+      "damage": "degraded", "repair": [60, 300],
+      "blocked_by": [], "mitigated_by": ["standoff", "rapid_response"], "detected_by": ["fencing_cctv"],
+      "targets": ["substation", "fuel_depot", "water_pumping", "water_treatment", "telecom", "power_gen"],
+      "narr": "Copper theft, gunfire and vandalism at {name} degrade operations."
+    }
+  ]
+}

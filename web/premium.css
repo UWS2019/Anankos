@@ -118,4 +118,29 @@ button.run:disabled { opacity: .55; cursor: default; box-shadow: none; }
 
 /* reflow the sand-table stat row to wrap nicely */
 .stat-row { gap: 8px; }
-.stat { flex: 1 1 110px; }
+.stat { flex: 1 1 100px; }
+
+/* right column (attack / safeguards / feed) */
+.rightcol { display: flex; flex-direction: column; gap: 16px; }
+.rightcol .feedcard #log { max-height: 300px; }
+
+/* physical attack launch button */
+.attack-btn { width: 100%; font-weight: 700; font-size: .95rem; padding: 11px; border-radius: 11px;
+  color: #2a0808; background: linear-gradient(180deg, #ff8a8a, #ef4444); border: none; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(239,68,68,.25); }
+.attack-btn:hover { filter: brightness(1.06); }
+
+/* safeguard + defense rows */
+.sg { display: flex; align-items: center; gap: 9px; padding: 8px 10px; margin-bottom: 7px; cursor: pointer;
+  background: rgba(8,12,18,.5); border: 1px solid var(--glass-brd); border-radius: 10px; font-size: .84rem; }
+.sg:hover { border-color: var(--accent); }
+.sg.on { background: rgba(45,212,191,.10); border-color: #1c6b61; }
+.sg .sg-ic { font-size: 1.05rem; }
+.sg .sg-nm { flex: 1; }
+.sg .sg-tog { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px;
+  border: 1px solid var(--glass-brd); color: var(--muted); font-weight: 700; }
+.sg.on .sg-tog { background: #0c3b36; border-color: #1c6b61; color: #c9fff6; }
+.mode { font-size: .6rem; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); margin-left: 4px; }
+.mode.block { color: #86efac; border-color: #1f6b43; }
+.mode.detect { color: var(--accent); border-color: #1c6b61; }
+.mode.mitigate { color: var(--warn, #f59e0b); border-color: #5a4310; }

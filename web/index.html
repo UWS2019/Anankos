@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Anankos Sim Lab</title>
+<title>CDCI-ST Simulation Lab</title>
 <link rel="stylesheet" href="/static/styles.css">
 <link rel="stylesheet" href="/static/premium.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">ANANKOS <span class="brand-sub">Critical Infrastructure Vulnerability Sim Lab</span></div>
+  <div class="brand">CDCI-ST <span class="brand-sub">Civilian Defense Critical Infrastructure-Support Team · Simulation Lab</span></div>
   <div class="clock-wrap">T+<span id="clock">000</span><span class="clock-u">min</span></div>
   <div id="sev" class="sev nominal">Nominal</div>
   <div class="spacer"></div>
@@ -17,123 +17,81 @@
     <button id="btn-start" class="primary">▶ Start</button>
     <button id="btn-pause">⏸ Pause</button>
     <button id="btn-reset" class="danger">⟳ Reset</button>
+    <button id="btn-restore" class="ghost">🛠 Restore</button>
     <button id="btn-report">📄 Report</button>
-    <a class="hdr-link" href="/builder.html" title="Build a client topology">🧩 Builder</a>
+    <a class="hdr-link" href="/builder.html">🧩 Builder</a>
     <button id="btn-advanced" class="ghost">⚙ Advanced</button>
   </div>
 </header>
 
 <main class="stage">
-  <!-- Scenario console: the hero -->
   <section class="card glass hero">
-    <div class="hero-head">
-      <h2>Scenario Console</h2>
-      <label class="ai-toggle"><input type="checkbox" id="scn-ai" checked> use AI when available</label>
-    </div>
-    <textarea id="scn-text" rows="3" placeholder="Describe a scenario in plain English — e.g. “A ransomware crew breaches the regional telecom carrier and pivots into the power and water utilities, opening the main breaker and poisoning the water supply.”"></textarea>
+    <div class="hero-head"><h2>Scenario Console</h2>
+      <label class="ai-toggle"><input type="checkbox" id="scn-ai" checked> use AI when available</label></div>
+    <textarea id="scn-text" rows="3" placeholder="Describe a scenario in plain English — e.g. “A truck rams the Midtown substation and a construction crew cuts the water main to the hospital, while backup power is deployed at critical sites.”"></textarea>
     <div class="hero-row">
       <div id="scn-presets" class="chips"></div>
       <button id="scn-run" class="run">▶ Run Scenario</button>
     </div>
     <div id="scn-strip" class="narr-strip" style="display:none">
       <div class="narr-top"><span id="scn-title" class="narr-title"></span>
-        <span id="scn-src" class="narr-src"></span>
-        <span id="scn-count" class="narr-count"></span></div>
+        <span id="scn-src" class="narr-src"></span><span id="scn-count" class="narr-count"></span></div>
       <div class="narr-bar"><div id="scn-bar"></div></div>
       <div id="scn-step" class="narr-step"></div>
     </div>
   </section>
 
   <div class="grid2">
-    <!-- Sand table -->
     <section class="card glass">
       <h2>Marin — Sand Table</h2>
       <div class="map-wrap">
         <svg id="sandtable" viewBox="0 0 1040 560" preserveAspectRatio="xMidYMid meet"></svg>
-        <div class="map-ctrl">
-          <button id="zin" title="Zoom in">＋</button>
-          <button id="zout" title="Zoom out">－</button>
-          <button id="zreset" title="Reset view">⤢</button>
-        </div>
+        <div class="map-ctrl"><button id="zin">＋</button><button id="zout">－</button><button id="zreset">⤢</button></div>
       </div>
       <div class="stat-row">
         <div class="stat"><div class="k">Lives at risk</div><div class="v" id="s-lives">0</div></div>
-        <div class="stat"><div class="k">Grid gen / demand</div><div class="v" id="s-grid">— / —</div></div>
-        <div class="stat"><div class="k">Water pressure</div><div class="v" id="s-water">— psi</div></div>
-        <div class="stat"><div class="k">Hospital power</div><div class="v" id="s-hosp">—</div></div>
-        <div class="stat"><div class="k">City w/o power</div><div class="v" id="s-pop">0%</div></div>
-        <div class="stat"><div class="k">Base readiness</div><div class="v" id="s-base">—</div></div>
+        <div class="stat"><div class="k">Power grid</div><div class="v" id="s-grid">—</div></div>
+        <div class="stat"><div class="k">Water</div><div class="v" id="s-water">—</div></div>
+        <div class="stat"><div class="k">Fuel</div><div class="v" id="s-fuel">—</div></div>
+        <div class="stat"><div class="k">Hospital</div><div class="v" id="s-hosp">—</div></div>
         <div class="stat"><div class="k">Airport</div><div class="v" id="s-air">—</div></div>
-        <div class="stat"><div class="k">Telecom</div><div class="v" id="s-tel">—</div></div>
+        <div class="stat"><div class="k">No power</div><div class="v" id="s-pop">0%</div></div>
+        <div class="stat"><div class="k">No water</div><div class="v" id="s-popw">0%</div></div>
       </div>
     </section>
 
-    <!-- Live feed -->
-    <section class="card glass feedcard">
-      <h2>Live Event Feed</h2>
-      <div id="log"></div>
-    </section>
+    <div class="rightcol">
+      <section class="card glass">
+        <h2>Launch Physical Attack</h2>
+        <div class="field"><label>Event</label><div class="seg" id="evt-seg"></div></div>
+        <div class="field"><label id="tgt-label">Target</label><select id="evt-target"></select></div>
+        <button id="btn-launch" class="attack-btn">⚠ Launch Event</button>
+      </section>
+      <section class="card glass">
+        <h2>Physical Safeguards</h2>
+        <div id="safeguards"></div>
+      </section>
+      <section class="card glass feedcard">
+        <h2>Live Event Feed</h2>
+        <div id="log"></div>
+      </section>
+    </div>
   </div>
-
-  <section class="card glass">
-    <h2>Facilities &amp; Simulated Devices</h2>
-    <div id="facilities"></div>
-  </section>
 </main>
 
-<!-- Advanced drawer: the manual consoles -->
 <div id="scrim" class="scrim"></div>
 <aside id="drawer" class="drawer">
-  <div class="drawer-head"><h2>Advanced — Manual Controls</h2><button id="drawer-close" class="ghost">✕</button></div>
+  <div class="drawer-head"><h2>Advanced — Cyber &amp; MITRE D3FEND</h2><button id="drawer-close" class="ghost">✕</button></div>
   <div class="drawer-body">
     <div class="card">
-      <h2>ATT&amp;CK Console — Red / Consequence</h2>
-      <div class="field">
-        <label>Domain</label>
-        <div class="seg" id="domain-seg">
-          <button data-dom="all" class="on">All</button>
-          <button data-dom="enterprise">IT (Enterprise)</button>
-          <button data-dom="ics">OT (ICS)</button>
-        </div>
-      </div>
-      <div class="field">
-        <label>Technique (MITRE ATT&amp;CK)</label>
-        <select id="tech"></select>
-        <div class="tech-desc" id="tech-desc"></div>
-      </div>
-      <div class="field">
-        <label>Target device</label>
-        <select id="target"></select>
-      </div>
-      <div class="field" id="param-wrap" style="display:none">
-        <label id="param-label">Parameter / value</label>
-        <select id="param" style="margin-bottom:6px"></select>
-        <input type="text" id="value" placeholder="value">
-      </div>
-      <button id="btn-exec" class="primary" style="width:100%">Execute Technique</button>
+      <h2>Cyber Attack (MITRE ATT&amp;CK)</h2>
+      <div class="field"><label>Technique</label><select id="cy-tech"></select><div class="tech-desc" id="cy-desc"></div></div>
+      <div class="field"><label>Target facility</label><select id="cy-fac"></select></div>
+      <button id="btn-cyber" class="primary" style="width:100%">Execute Cyber Technique</button>
     </div>
-
     <div class="card">
-      <h2>Blue Team — MITRE D3FEND Defenses</h2>
-      <div class="score" id="score"></div>
+      <h2>Blue Team — MITRE D3FEND</h2>
       <div id="defenses"></div>
-    </div>
-
-    <div class="card">
-      <h2>Assessment / Findings — mirror ground truth</h2>
-      <div class="field"><label>Facility</label><select id="auth-fac"></select></div>
-      <div class="field"><label>Findings observed</label><div id="findings"></div></div>
-      <div class="field"><label>Device state authoring</label><div id="authoring"></div></div>
-      <div class="btns" style="margin-top:4px">
-        <button id="btn-export">⬇ Export scenario</button>
-        <button id="btn-import">⬆ Import scenario</button>
-        <input type="file" id="import-file" accept="application/json" style="display:none">
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>OT Protocol Endpoint — drive it with real tooling</h2>
-      <div id="protocol"></div>
     </div>
   </div>
 </aside>

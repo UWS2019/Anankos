@@ -1,0 +1,21 @@
+{
+  "comment": "CDCI-ST physical safeguards (the main-screen defense layer). blocks: prevents matching event types outright. mitigates: damage becomes degraded (not offline) + shorter repair. detects: shorter repair (faster response). resilience: changes the cascade (power ride-through / line bypass). repair_factor multiplies every repair time.",
+  "safeguards": [
+    {"id": "bollards",      "name": "Perimeter barriers / bollards", "icon": "🧱",
+     "blocks": ["vehicle"], "desc": "Crash-rated bollards and berms stop vehicle intrusion into the yard."},
+    {"id": "markout",       "name": "Buried-line markout & conduit", "icon": "⛏",
+     "blocks": ["digin"], "desc": "811 locating, encasement and route marking prevent accidental/attack dig-ins."},
+    {"id": "counter_uas",   "name": "Counter-UAS / airspace watch", "icon": "📡",
+     "blocks": ["drone"], "desc": "Drone detection and mitigation over critical sites."},
+    {"id": "fencing_cctv",  "name": "Fencing + CCTV + lighting", "icon": "🎥",
+     "detects": ["theft", "vehicle"], "desc": "Intrusion detection and cameras cut response and repair time."},
+    {"id": "standoff",      "name": "Transformer ballistic / standoff shielding", "icon": "🛡",
+     "mitigates": ["drone", "theft"], "desc": "Ballistic walls and standoff keep a strike from destroying gear."},
+    {"id": "backup_power",  "name": "Backup power & fuel reserve", "icon": "🔋",
+     "resilience": "power", "desc": "On-site gensets let hospital, government and water ride through a grid loss."},
+    {"id": "redundant_feed","name": "Redundant feeder / line", "icon": "🔀",
+     "resilience": "link", "desc": "A second path means one severed line does not isolate the load."},
+    {"id": "rapid_response","name": "Rapid response / mutual aid", "icon": "🚑",
+     "repair_factor": 0.5, "desc": "Pre-staged crews and mutual-aid agreements halve restoration time."}
+  ]
+}

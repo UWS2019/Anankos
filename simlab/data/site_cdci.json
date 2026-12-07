@@ -1,0 +1,30 @@
+{
+  "comment": "CDCI-ST reference town: 9 core-provider facilities connected by power / water / fuel / comms links. The builder can edit this.",
+  "name": "Marin",
+  "facilities": {
+    "gen":  {"id": "gen",  "kind": "power_gen",       "name": "Riverside Power Plant",         "map": {"x": 120, "y": 150}, "params": {"capacity_mw": 120}, "condition": 1.0, "repair_min": 0.0, "flags": {}},
+    "sub":  {"id": "sub",  "kind": "substation",      "name": "Midtown Substation",            "map": {"x": 320, "y": 255}, "params": {}, "condition": 1.0, "repair_min": 0.0, "flags": {}},
+    "tx":   {"id": "tx",   "kind": "water_treatment", "name": "Northgate Water Treatment",     "map": {"x": 430, "y": 110}, "params": {}, "condition": 1.0, "repair_min": 0.0, "flags": {}},
+    "pump": {"id": "pump", "kind": "water_pumping",   "name": "Central Pumping Station",       "map": {"x": 580, "y": 195}, "params": {}, "condition": 1.0, "repair_min": 0.0, "flags": {}},
+    "fuel": {"id": "fuel", "kind": "fuel_depot",      "name": "Harbor Fuel Terminal",          "map": {"x": 175, "y": 380}, "params": {}, "condition": 1.0, "repair_min": 0.0, "flags": {}},
+    "hosp": {"id": "hosp", "kind": "hospital",        "name": "St. Marin General Hospital",    "map": {"x": 790, "y": 175}, "params": {"backup_fuel_min": 240}, "condition": 1.0, "repair_min": 0.0, "flags": {}},
+    "govt": {"id": "govt", "kind": "government",      "name": "City Government Center",        "map": {"x": 650, "y": 345}, "params": {}, "condition": 1.0, "repair_min": 0.0, "flags": {}},
+    "apt":  {"id": "apt",  "kind": "airport",         "name": "Marin Regional Airport",        "map": {"x": 885, "y": 420}, "params": {}, "condition": 1.0, "repair_min": 0.0, "flags": {}},
+    "tel":  {"id": "tel",  "kind": "telecom",         "name": "Marin Telecom Central Office",  "map": {"x": 475, "y": 305}, "params": {}, "condition": 1.0, "repair_min": 0.0, "flags": {}}
+  },
+  "links": [
+    {"src": "gen",  "dst": "sub",  "resource": "power"},
+    {"src": "sub",  "dst": "tx",   "resource": "power"},
+    {"src": "sub",  "dst": "pump", "resource": "power"},
+    {"src": "sub",  "dst": "fuel", "resource": "power"},
+    {"src": "sub",  "dst": "hosp", "resource": "power"},
+    {"src": "sub",  "dst": "govt", "resource": "power"},
+    {"src": "sub",  "dst": "apt",  "resource": "power"},
+    {"src": "sub",  "dst": "tel",  "resource": "power"},
+    {"src": "tx",   "dst": "pump", "resource": "water"},
+    {"src": "pump", "dst": "hosp", "resource": "water"},
+    {"src": "pump", "dst": "govt", "resource": "water"},
+    {"src": "fuel", "dst": "hosp", "resource": "fuel"},
+    {"src": "tel",  "dst": "apt",  "resource": "comms"}
+  ]
+}

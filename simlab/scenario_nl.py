@@ -1,21 +1,11 @@
-"""Natural-language scenario compiler.
+"""Natural-language scenario compiler for CDCI-ST.
 
-Turns a plain-English description ("a ransomware crew breaches the regional
-telecom carrier and pivots into the water and power utilities, poisoning the
-water and blacking out the grid") into a structured, playable scenario:
-findings to set, defenses to deploy, and an ordered sequence of attacker steps
-the engine auto-plays on the sand table.
+Turns plain English ("a truck rams the substation and a construction crew cuts
+the water main to the hospital") into an ordered list of physical events (and
+optional cyber actions / safeguards) the engine auto-plays on the map.
 
-Two paths (chosen in app.py):
-  * on-device (default): a deterministic keyword/intent parser - fully offline,
-    no API key, predictable for internal/air-gapped use.
-  * optional AI: if an Anthropic API key is configured and reachable, Claude
-    translates the text into the same scenario schema for richer free-form
-    understanding; any failure falls back to the on-device parser.
-
-Steps reference a facility by kind + device role; the engine resolves them to
-concrete device ids at play time, so a scenario works on any topology that has
-those facilities.
+On-device deterministic parser by default (offline, no key); optional AI path
+when an Anthropic API key is configured.
 """
 from __future__ import annotations
 
@@ -24,54 +14,47 @@ import os
 import re
 import urllib.request
 
-# --- vocabulary -------------------------------------------------------------
-FINDING_PATTERNS = {
-    "internet_exposed": r"internet[- ]?(facing|exposed|accessible)|shodan|public[- ]?facing|exposed to the internet|exposed device",
-    "default_creds": r"default (credential|password|cred)|factory (password|credential)|weak password",
-    "flat_network": r"flat network|no segmentation|unsegmented|no ot/it boundary|no it/ot boundary",
-    "unpatched": r"unpatched|out[- ]?of[- ]?date|outdated firmware|legacy (system|device|firmware)|end[- ]?of[- ]?life",
-}
+KIND_ID = {"power_gen": "gen", "substation": "sub", "water_treatment": "tx",
+           "water_pumping": "pump", "fuel_depot": "fuel", "hospital": "hosp",
+           "government": "govt", "airport": "apt", "telecom": "tel"}
 
-DEFENSE_PATTERNS = {
-    "D3-BDI": r"segment|segregat|ot/it boundary|it/ot boundary|data diode|isolat",
-    "D3-MFA": r"\bmfa\b|multi[- ]?factor|credential hardening|rotate (the )?credential",
-    "D3-FEMP": r"patch|firmware update|hardening",
-    "D3-MAIL": r"email filter|phishing (training|awareness)|dmarc",
-    "D3-NTA": r"network monitoring|traffic analysis|\bids\b|\bips\b|ot monitoring|anomaly detection",
-    "D3-PVM": r"process (variable )?monitoring|setpoint monitoring|historian",
-    "D3-OAM": r"command authentication|signed command|authenticated (protocol|command)",
-    "D3-SIS": r"safety instrumented|\bsis\b|safety system",
-    "D3-DRP": r"restart protection|redundant controller|device hardening",
-}
-
-# impact patterns: regex -> (facility_kind, role, technique, params, narration)
-IMPACTS = [
-    (r"poison|contaminat|chlorine|chemical (dose|dosing)|overdose|dosing", "water", "dose", "T0836", {"param": "dose_ppm", "value": 15}, "Chlorine dose driven to an unsafe level — public water contaminated."),
-    (r"stop (the )?pump|halt (the )?pump|pump (is )?stopped|loss of (water )?pressure", "water", "pump", "T0855", {"command": "stop_pump"}, "High-lift pump commanded to stop — water pressure collapses."),
-    (r"blackout|black ?out|\bopen\w*\b.{0,18}breaker|\btrip\w*\b.{0,18}breaker|breaker (open|trip)|cut (the )?power|de-?energ|island(ed)?|grid (goes |is )?(down|collaps)|collaps\w*\b.{0,12}grid|lights out|knock out (the )?power", "power", "bkr", "T0855", {"command": "open_breaker"}, "Main breaker opened — the grid collapses."),
-    (r"reduce generation|lower (the )?setpoint|under[- ]?generat", "power", "gov", "T0836", {"param": "setpoint_mw", "value": 40}, "Turbine generation setpoint forced down."),
-    (r"oxygen|medical gas|\bo2\b", "hospital", "o2", "T0836", {"param": "o2_psi", "value": 20}, "Medical oxygen pressure driven out of safe range."),
-    (r"drain (the )?generator|backup fuel|generator fuel|deplete (the )?fuel", "hospital", "ats", "T0836", {"param": "gen_fuel_min", "value": 2}, "Hospital backup-generator fuel depleted."),
-    (r"perimeter|unlock (the )?gate|gates? (open|unlock)|breach the (base|perimeter)", "base", "perim", "T0855", {"command": "unlock_gates"}, "Base perimeter gates forced unlocked."),
-    (r"fuel farm", "base", "fuel", "T0836", {"param": "level_pct", "value": 0}, "Base fuel farm drained."),
-    (r"base comms|\bc2\b|command and control", "base", "c2", "T0814", {}, "Base C2/radar link denied."),
-    (r"surveillance radar|airport radar|stop (the )?radar|radar off", "airport", "radar", "T0855", {"command": "radar_stop"}, "Airport surveillance radar stopped."),
-    (r"\bils\b|navaid|precision approach", "airport", "nav", "T0836", {"param": "ils_on", "value": 0}, "ILS/navaids disabled."),
-    (r"\btower\b|atc comms|control tower", "airport", "tower", "T0855", {"command": "comms_off"}, "Tower ATC comms disabled."),
-    (r"cut (the )?fiber|fiber cut|sever (the )?fiber", "telecom", "fiber", "T0855", {"command": "cut_fiber"}, "Fiber backbone cut."),
-    (r"jam (the )?microwave|microwave (jam|link|relay)", "telecom", "mw", "T0855", {"command": "jam_microwave"}, "Microwave relay jammed."),
-    (r"cellular|\bcell\b|rf (jam|backhaul)|cell tower|lte|\b5g\b", "telecom", "cell", "T0855", {"command": "jam_cell"}, "Cellular/RF backhaul jammed."),
-    (r"spoof (the )?gps|gps spoof|gnss|timing (attack|spoof)", "telecom", "gps", "T0855", {"command": "spoof_gps"}, "GPS timing spoofed — SCADA clock drift."),
-    (r"\bbgp\b|routing hijack|reroute traffic|blackhole", "telecom", "core", "T0855", {"command": "hijack_routing"}, "Core routing hijacked — transport blackholed."),
+FAC_WORDS = [
+    (r"substation|switchyard|switchgear|transformer", "sub"),
+    (r"power plant|power station|generation|generating", "gen"),
+    (r"water treatment|treatment plant", "tx"),
+    (r"pump(ing)?( station)?|lift station", "pump"),
+    (r"fuel|depot|terminal|tank farm|refinery", "fuel"),
+    (r"hospital|medical cent|\bicu\b|\ber\b", "hosp"),
+    (r"government|city hall|civic|municipal", "govt"),
+    (r"airport|airfield|runway|\batc\b", "apt"),
+    (r"telecom|carrier|\bisp\b|cell tower|fiber hub|central office", "tel"),
 ]
 
-DEFAULT_OT_ROLE = {"power": "bkr", "water": "dose", "hospital": "ats",
-                   "base": "perim", "airport": "radar", "telecom": "core"}
+EVENT_WORDS = {
+    "vehicle": r"vehicle|\bcar\b|truck|collision|crash(ed|es)?|ram(med|s|ming)?|drove into|slam(med|s)? into|plow(ed)? into",
+    "digin":   r"dig[- ]?in|excavat|backhoe|boring|construction crew|sever|dug up|cut\w*\b.{0,25}\b(line|main|cable|feeder|fiber|pipe)|\bwater main\b|cable cut|struck a (line|cable)",
+    "drone":   r"drone|\buas\b|\buav\b|quadcopter|aerial strike|loitering munition",
+    "theft":   r"theft|thie(f|ves)|stole|stolen|copper|vandal|sabot|gunfire|shot up|shoot(ing)? up|tamper|siphon",
+}
 
-TELECOM_WORDS = r"telecom|telco|carrier|\bisp\b|comms provider|communications provider|shared provider|service provider"
-PIVOT_WORDS = r"pivot|into (the )?(other )?utilit|supply[- ]?chain|trusted relationship|every utility|all utilities|each utilit|across (the )?sector|cascad(e|ing)|ripple|downstream"
-ENTRY_PHISH = r"phish|spear[- ]?phish|malicious email|credential theft"
-ENTRY_EXPLOIT = r"exploit|\bvpn\b|\brdp\b|public[- ]?facing app|remote service|exposed service"
+CYBER_WORDS = {
+    "T1486": r"ransomware|encrypt(ed|s)? (the )?(system|network|files)",
+    "T0814": r"ddos|denial[- ]of[- ]service|flood(ed|s|ing)? (the )?network",
+    "T0816": r"force(d)? (a )?(restart|shutdown|reboot)|shut (it|them|the system) down",
+    "T1190": r"exploit(ed|s)? (an? )?(public|internet|exposed)|breach(ed)? (an? )?exposed",
+}
+CYBER_GENERIC = r"cyber|hack(ed|ers?)?|malware|intrusion"
+
+SAFEGUARD_WORDS = {
+    "bollards": r"bollard|barrier|crash[- ]rated|berm",
+    "markout": r"markout|811|conduit|encase",
+    "counter_uas": r"counter[- ]?uas|counter[- ]?drone|airspace (watch|monitor)",
+    "fencing_cctv": r"fenc|cctv|camera|lighting|intrusion detection",
+    "standoff": r"standoff|ballistic|hardened? (wall|transformer)",
+    "backup_power": r"backup power|back[- ]?up generator|gensets?|fuel reserve",
+    "redundant_feed": r"redundant (feed|line|feeder)|second(ary)? feed|dual feed",
+    "rapid_response": r"rapid response|mutual aid|pre[- ]staged crew|quick restoration",
+}
 
 
 def _title(text):
@@ -79,103 +62,103 @@ def _title(text):
     return (s[:60] + "…") if len(s) > 62 else (s or "Scenario")
 
 
+def _facilities_in(t):
+    """Ordered list of (pos, fid) facility mentions."""
+    hits = []
+    for pat, fid in FAC_WORDS:
+        for m in re.finditer(pat, t):
+            hits.append((m.start(), fid))
+    hits.sort()
+    return hits
+
+
+def _nearest_fac(pos, facs, default):
+    if not facs:
+        return default
+    after = [h for h in facs if h[0] >= pos]
+    if after:  # the target usually follows the verb ("rams the substation")
+        return min(after, key=lambda h: h[0] - pos)[1]
+    return min(facs, key=lambda h: abs(h[0] - pos))[1]
+
+
+# links that exist in the default town, by (src,dst)
+VALID_LINKS = {("gen", "sub"), ("sub", "tx"), ("sub", "pump"), ("sub", "fuel"),
+               ("sub", "hosp"), ("sub", "govt"), ("sub", "apt"), ("sub", "tel"),
+               ("tx", "pump"), ("pump", "hosp"), ("pump", "govt"), ("fuel", "hosp"), ("tel", "apt")}
+
+
+def _digin_target(t, facs, pos):
+    fid = _nearest_fac(pos, facs, None)
+    if re.search(r"fuel", t):
+        return "fuel>hosp"
+    if re.search(r"water (main|line)|water main", t):
+        tgt = fid if fid in ("hosp", "govt") else "hosp"
+        return f"pump>{tgt}"
+    if fid and ("sub", fid) in VALID_LINKS:
+        return f"sub>{fid}"
+    return "sub>hosp"
+
+
 def compile_scenario(text):
-    """On-device deterministic compile. Returns a scenario dict with steps
-    referencing facilities by (kind, role); the engine resolves devices."""
     t = text.lower()
+    facs = _facilities_in(t)
+    NAMES = {f["id"]: f["name"] for f in json.loads(__import__("pathlib").Path(
+        __file__).with_name("data").joinpath("site_cdci.json").read_text())["facilities"].values()}
 
-    findings = [k for k, pat in FINDING_PATTERNS.items() if re.search(pat, t)]
-    defenses = [d for d, pat in DEFENSE_PATTERNS.items() if re.search(pat, t)]
+    safeguards = [sid for sid, pat in SAFEGUARD_WORDS.items() if re.search(pat, t)]
 
-    # ordered impacts by first match position
-    found = []
-    for pat, kind, role, tech, params, note in IMPACTS:
+    found = []  # (pos, op, payload)
+    for etype, pat in EVENT_WORDS.items():
         m = re.search(pat, t)
         if m:
-            found.append((m.start(), {"kind": kind, "role": role, "technique": tech,
-                                      "params": dict(params), "text": note}))
+            found.append((m.start(), "event", etype))
+    for tech, pat in CYBER_WORDS.items():
+        m = re.search(pat, t)
+        if m:
+            found.append((m.start(), "cyber", tech))
+    if not any(o == "cyber" for _, o, _ in found):
+        m = re.search(CYBER_GENERIC, t)
+        if m:
+            found.append((m.start(), "cyber", "T1486"))
     found.sort(key=lambda x: x[0])
-    impacts = [f[1] for f in found]
-
-    telecom_mentioned = bool(re.search(TELECOM_WORDS, t))
-    telecom_entry = telecom_mentioned and bool(re.search(PIVOT_WORDS, t))
-
-    # If nothing concrete was asked for, synthesize a sensible cascade.
-    if not impacts:
-        if telecom_entry:
-            impacts = [
-                {"kind": "water", "role": "dose", "technique": "T0836", "params": {"param": "dose_ppm", "value": 15}, "text": "Water treatment dosing driven unsafe."},
-                {"kind": "power", "role": "bkr", "technique": "T0855", "params": {"command": "open_breaker"}, "text": "Grid breaker opened — power lost."},
-                {"kind": "base", "role": "perim", "technique": "T0855", "params": {"command": "unlock_gates"}, "text": "Base perimeter forced open."},
-            ]
-        else:
-            impacts = [
-                {"kind": "power", "role": "bkr", "technique": "T0855", "params": {"command": "open_breaker"}, "text": "Grid breaker opened — power lost."},
-                {"kind": "water", "role": "dose", "technique": "T0836", "params": {"param": "dose_ppm", "value": 15}, "text": "Water treatment dosing driven unsafe."},
-            ]
-
-    exposed = "internet_exposed" in findings
-    use_exploit = bool(re.search(ENTRY_EXPLOIT, t)) and not re.search(ENTRY_PHISH, t)
-    it_access_tech = "T0866" if use_exploit else "T1566"
-    it_access_name = "Exploit remote service" if use_exploit else "Phishing"
 
     steps = []
-    compromised = set()
+    for pos, op, payload in found:
+        if op == "event":
+            et = payload
+            if et == "digin":
+                target = _digin_target(t, facs, pos)
+                src, dst = target.split(">")
+                steps.append({"op": "event", "event": "digin", "target": target,
+                              "text": f"Construction crew severs the line to {NAMES.get(dst, dst)}."})
+            else:
+                default = "sub"
+                fid = _nearest_fac(pos, facs, default)
+                nm = NAMES.get(fid, fid)
+                verb = {"vehicle": "A vehicle is driven into", "drone": "A drone strikes",
+                        "theft": "Theft and vandalism hit"}[et]
+                steps.append({"op": "event", "event": et, "target": fid, "text": f"{verb} {nm}."})
+        else:  # cyber
+            fid = _nearest_fac(pos, facs, "sub")
+            steps.append({"op": "cyber", "technique": payload, "facility": fid,
+                          "text": f"Cyber intrusion against {NAMES.get(fid, fid)}."})
 
-    if telecom_entry:
-        steps.append({"op": "execute", "kind": "telecom", "role": "it", "technique": it_access_tech,
-                      "params": {}, "text": f"{it_access_name}: foothold on the telecom carrier's IT network."})
-        steps.append({"op": "execute", "kind": "telecom", "role": "it", "technique": "T1210",
-                      "params": {}, "text": "Pivot IT→OT inside the telecom carrier — provider OT compromised."})
-        compromised.add("telecom")
+    if not steps:
+        steps = [{"op": "event", "event": "vehicle", "target": "sub",
+                  "text": "A vehicle is driven into the substation, collapsing the grid."}]
 
-    targeted = []
-    for imp in impacts:
-        if imp["kind"] not in targeted:
-            targeted.append(imp["kind"])
-
-    for kind in targeted:
-        if kind in compromised:
-            continue
-        if telecom_entry and kind != "telecom":
-            ot_role = next((i["role"] for i in impacts if i["kind"] == kind), DEFAULT_OT_ROLE.get(kind, "bkr"))
-            steps.append({"op": "execute", "kind": kind, "role": ot_role, "technique": "T1199",
-                          "params": {}, "text": f"Trusted-relationship pivot via the telecom carrier into the {kind} utility."})
-        elif exposed:
-            # direct access to an internet-exposed device of this facility
-            role = next((i["role"] for i in impacts if i["kind"] == kind), "it")
-            steps.append({"op": "execute", "kind": kind, "role": role, "technique": "T0883",
-                          "params": {}, "text": f"Direct OT access to an internet-exposed {kind} device."})
-        else:
-            steps.append({"op": "execute", "kind": kind, "role": "it", "technique": it_access_tech,
-                          "params": {}, "text": f"{it_access_name}: foothold on the {kind} IT network."})
-            steps.append({"op": "execute", "kind": kind, "role": "it", "technique": "T1210",
-                          "params": {}, "text": f"Pivot IT→OT inside the {kind} facility."})
-        compromised.add(kind)
-
-    for imp in impacts:
-        steps.append({"op": "execute", "kind": imp["kind"], "role": imp["role"],
-                      "technique": imp["technique"], "params": imp["params"], "text": imp["text"]})
-
-    return {
-        "title": _title(text),
-        "narrative": text.strip(),
-        "source": "on-device",
-        "findings": findings,
-        "defenses": defenses,
-        "steps": steps,
-    }
+    return {"title": _title(text), "narrative": text.strip(), "source": "on-device",
+            "safeguards": safeguards, "steps": steps}
 
 
 # --- optional AI path -------------------------------------------------------
-SCHEMA_HINT = """You convert a plain-English critical-infrastructure attack scenario into JSON for a training simulator.
-Return ONLY a JSON object: {"title": str, "findings": [str], "defenses": [str], "steps": [{"op":"execute","kind":str,"role":str,"technique":str,"params":{},"text":str}]}.
-facility kinds: power, water, hospital, base, airport, telecom.
-device roles by kind: power(gov,bkr,hmi,it) water(pump,dose,hmi,it) hospital(ats,o2,bms,it) base(sub,fuel,c2,perim,it) airport(radar,nav,tower,it) telecom(core,fiber,mw,cell,gps,it).
-findings: internet_exposed, default_creds, flat_network, unpatched.
-defenses (D3FEND ids): D3-BDI,D3-MFA,D3-FEMP,D3-MAIL,D3-NTA,D3-PVM,D3-OAM,D3-SIS,D3-DRP.
-techniques: IT access T1566(phishing)/T1190/T0866; pivot T1210; telecom provider pivot T1199; OT access T0812/T0866/T0883; impact T0836(set param: params {param,value}) T0855(command: params {command: open_breaker|stop_pump|force_utility|unlock_gates|radar_stop|comms_off|cut_fiber|jam_microwave|jam_cell|spoof_gps|hijack_routing}) T0814(dos) T0816 T0880.
-Order steps as a realistic kill chain: IT access -> pivot (or T1199 from a compromised telecom) -> impact. Keep each 'text' a short narration sentence."""
+SCHEMA_HINT = """Convert a plain-English physical/critical-infrastructure scenario into JSON for a simulator.
+Return ONLY: {"title":str,"safeguards":[str],"steps":[{"op":"event","event":str,"target":str,"text":str}|{"op":"cyber","technique":str,"facility":str,"text":str}]}.
+Facilities (ids): gen(power plant), sub(substation), tx(water treatment), pump(water pumping), fuel(fuel depot), hosp(hospital), govt(government), apt(airport), tel(telecom).
+Physical events: vehicle, drone, theft (target = a facility id); digin (target = "src>dst" link, e.g. "fuel>hosp","sub>hosp","pump>hosp","tx>pump").
+Cyber techniques (op cyber, facility = id): T1486 ransomware, T0816 restart/shutdown, T0831 manipulation, T0814 DoS, T1190 exploit, T0880 loss of safety.
+Safeguards: bollards, markout, counter_uas, fencing_cctv, standoff, backup_power, redundant_feed, rapid_response.
+Order steps as the scenario unfolds; each text is one short narration sentence."""
 
 
 def compile_with_ai(text, timeout=20):
@@ -183,29 +166,18 @@ def compile_with_ai(text, timeout=20):
     if not key:
         return None
     try:
-        body = json.dumps({
-            "model": os.environ.get("ANANKOS_NL_MODEL", "claude-sonnet-4-5"),
-            "max_tokens": 1500,
-            "system": SCHEMA_HINT,
-            "messages": [{"role": "user", "content": text}],
-        }).encode()
-        req = urllib.request.Request(
-            "https://api.anthropic.com/v1/messages", data=body,
-            headers={"content-type": "application/json", "x-api-key": key,
-                     "anthropic-version": "2023-06-01"})
+        body = json.dumps({"model": os.environ.get("ANANKOS_NL_MODEL", "claude-sonnet-4-5"),
+                           "max_tokens": 1500, "system": SCHEMA_HINT,
+                           "messages": [{"role": "user", "content": text}]}).encode()
+        req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body,
+                                     headers={"content-type": "application/json", "x-api-key": key,
+                                              "anthropic-version": "2023-06-01"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             data = json.loads(r.read())
         raw = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
-        raw = raw[raw.find("{"): raw.rfind("}") + 1]
-        scn = json.loads(raw)
-        scn.setdefault("title", _title(text))
-        scn["narrative"] = text.strip()
-        scn["source"] = "ai"
-        scn.setdefault("findings", [])
-        scn.setdefault("defenses", [])
-        for s in scn.get("steps", []):
-            s.setdefault("op", "execute")
-            s.setdefault("params", {})
+        scn = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
+        scn.setdefault("title", _title(text)); scn["narrative"] = text.strip(); scn["source"] = "ai"
+        scn.setdefault("safeguards", [])
         if not scn.get("steps"):
             return None
         return scn
@@ -214,8 +186,6 @@ def compile_with_ai(text, timeout=20):
 
 
 def compile(text, use_ai=True):
-    """Compile a scenario, preferring AI when configured/reachable, else the
-    on-device parser."""
     if use_ai:
         scn = compile_with_ai(text)
         if scn:
