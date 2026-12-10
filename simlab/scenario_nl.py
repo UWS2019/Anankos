@@ -30,9 +30,18 @@ FAC_WORDS = [
     (r"telecom|carrier|\bisp\b|cell tower|fiber hub|central office", "tel"),
 ]
 
+# linear buried assets and the ways they get damaged (matched in either order,
+# e.g. "cut the water main" OR "water pipe was cut")
+_ASSET = r"(?:water |gas |fuel |power |fiber |comms? )?(?:main|line|cable|feeder|pipe|pipeline|conduit|duct|fiber)"
+_BREAK = r"(?:cut|sever|damag|ruptur|rupture|broke|broken|break|breach|struck|hit|dug|nick|snapp|punctur|sliced?)"
+
 EVENT_WORDS = {
     "vehicle": r"vehicle|\bcar\b|truck|collision|crash(ed|es)?|ram(med|s|ming)?|drove into|slam(med|s)? into|plow(ed)? into",
-    "digin":   r"dig[- ]?in|excavat|backhoe|boring|construction crew|sever|dug up|cut\w*\b.{0,25}\b(line|main|cable|feeder|fiber|pipe)|\bwater main\b|cable cut|struck a (line|cable)",
+    "digin":   (r"dig[- ]?in|excavat|backhoe|\bboring\b|\bauger\b|trench|construction|"
+                r"dug up|cable cut|"
+                + _BREAK + r"\w*\b.{0,30}\b" + _ASSET + r"|"      # verb ... asset  ("cut the water main")
+                + _ASSET + r"\b.{0,30}\b" + _BREAK + r"|"          # asset ... verb  ("water pipe was cut")
+                + r"\bwater main\b"),
     "drone":   r"drone|\buas\b|\buav\b|quadcopter|aerial strike|loitering munition",
     "theft":   r"theft|thie(f|ves)|stole|stolen|copper|vandal|sabot|gunfire|shot up|shoot(ing)? up|tamper|siphon",
 }
@@ -89,14 +98,21 @@ VALID_LINKS = {("gen", "sub"), ("sub", "tx"), ("sub", "pump"), ("sub", "fuel"),
 
 def _digin_target(t, facs, pos):
     fid = _nearest_fac(pos, facs, None)
-    if re.search(r"fuel", t):
+    if re.search(r"\bfuel\b|refuel|diesel|jet fuel", t):
         return "fuel>hosp"
-    if re.search(r"water (main|line)|water main", t):
+    if re.search(r"water|\bpipe\b|pipeline|\bmain\b|pump|treatment|sewer|potable", t):
         tgt = fid if fid in ("hosp", "govt") else "hosp"
         return f"pump>{tgt}"
+    if re.search(r"fiber|telecom|comms?|internet|data|carrier", t):
+        return "tel>apt"
     if fid and ("sub", fid) in VALID_LINKS:
         return f"sub>{fid}"
     return "sub>hosp"
+
+
+# human-readable name for the severed asset, by link source
+_ASSET_NAME = {"pump": "water main", "tx": "water main", "fuel": "fuel line",
+               "tel": "fiber line", "sub": "power feeder", "gen": "power feeder"}
 
 
 def compile_scenario(text):
@@ -129,8 +145,9 @@ def compile_scenario(text):
             if et == "digin":
                 target = _digin_target(t, facs, pos)
                 src, dst = target.split(">")
+                asset = _ASSET_NAME.get(src, "feeder line")
                 steps.append({"op": "event", "event": "digin", "target": target,
-                              "text": f"Construction crew severs the line to {NAMES.get(dst, dst)}."})
+                              "text": f"Construction crew severs the {asset} to {NAMES.get(dst, dst)}."})
             else:
                 default = "sub"
                 fid = _nearest_fac(pos, facs, default)
