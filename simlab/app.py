@@ -141,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
                 with _lock:
                     return self._json(engine.snapshot())
             if path == "/api/scenario/presets":
-                return self._json(json.loads((DATA / "scenarios.json").read_text()))
+                return self._json(json.loads((DATA / "scenarios.json").read_text(encoding="utf-8")))
             if path == "/api/report/meta":
                 with _lock:
                     return self._json(engine.report_meta)

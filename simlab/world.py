@@ -40,15 +40,15 @@ FACILITY_KINDS = {
 
 def default_town():
     """The reference CDCI-ST town (loaded from site_cdci.json)."""
-    return deepcopy(json.loads((DATA / "site_cdci.json").read_text()))
+    return deepcopy(json.loads((DATA / "site_cdci.json").read_text(encoding="utf-8")))
 
 
 def load_event_types():
-    return {e["id"]: e for e in json.loads((DATA / "events.json").read_text())["events"]}
+    return {e["id"]: e for e in json.loads((DATA / "events.json").read_text(encoding="utf-8"))["events"]}
 
 
 def load_safeguards():
-    return {s["id"]: s for s in json.loads((DATA / "safeguards.json").read_text())["safeguards"]}
+    return {s["id"]: s for s in json.loads((DATA / "safeguards.json").read_text(encoding="utf-8"))["safeguards"]}
 
 
 # --- solver -----------------------------------------------------------------

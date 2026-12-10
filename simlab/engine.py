@@ -34,9 +34,9 @@ class SimEngine:
     def __init__(self):
         self.event_types = world.load_event_types()
         self.safeguards = world.load_safeguards()
-        self.cyber = {t["id"]: t for t in json.loads((DATA / "cyber.json").read_text())["techniques"]}
-        self.defenses = {d["id"]: d for d in json.loads((DATA / "defenses.json").read_text())["defenses"]}
-        self.econ = json.loads((DATA / "economics.json").read_text())
+        self.cyber = {t["id"]: t for t in json.loads((DATA / "cyber.json").read_text(encoding="utf-8"))["techniques"]}
+        self.defenses = {d["id"]: d for d in json.loads((DATA / "defenses.json").read_text(encoding="utf-8"))["defenses"]}
+        self.econ = json.loads((DATA / "economics.json").read_text(encoding="utf-8"))
         # engagement/branding metadata for the assessment report (persists across resets)
         self.report_meta = {
             "firm": "CDCI-ST",

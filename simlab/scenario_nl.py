@@ -103,7 +103,7 @@ def compile_scenario(text):
     t = text.lower()
     facs = _facilities_in(t)
     NAMES = {f["id"]: f["name"] for f in json.loads(__import__("pathlib").Path(
-        __file__).with_name("data").joinpath("site_cdci.json").read_text())["facilities"].values()}
+        __file__).with_name("data").joinpath("site_cdci.json").read_text(encoding="utf-8"))["facilities"].values()}
 
     safeguards = [sid for sid, pat in SAFEGUARD_WORDS.items() if re.search(pat, t)]
 
