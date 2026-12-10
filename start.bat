@@ -32,7 +32,7 @@ if not defined PY (
     exit /b 1
 )
 
-REM --- first-run setup: virtual environment + dependencies ---
+REM --- create the virtual environment if it is missing ---
 if not exist ".venv\Scripts\activate.bat" (
     echo  [setup] Creating virtual environment ^(first run only^)...
     %PY% -m venv .venv
@@ -41,18 +41,32 @@ if not exist ".venv\Scripts\activate.bat" (
         pause
         exit /b 1
     )
-    call ".venv\Scripts\activate.bat"
-    echo  [setup] Installing dependencies ^(first run only, needs internet^)...
+)
+
+call ".venv\Scripts\activate.bat"
+
+REM --- make sure the dependencies are actually installed and importable ---
+REM  (also recovers from a previous run where the install failed partway)
+python -c "import fastapi, uvicorn, websockets" >nul 2>nul
+if errorlevel 1 (
+    echo  [setup] Installing dependencies ^(needs internet, ~1 minute^)...
     python -m pip install --quiet --upgrade pip
     python -m pip install --quiet -r requirements.txt
     if errorlevel 1 (
-        echo  [ERROR] Dependency install failed - check your internet connection,
-        echo          then double-click this file again.
+        echo(
+        echo  [ERROR] Dependency install failed.
+        echo          Check your internet connection and run this file again.
+        echo          If it keeps failing, copy the red text above and send it over.
+        echo(
         pause
         exit /b 1
     )
-) else (
-    call ".venv\Scripts\activate.bat"
+    python -c "import fastapi, uvicorn, websockets" >nul 2>nul
+    if errorlevel 1 (
+        echo  [ERROR] Dependencies installed but still will not import.
+        pause
+        exit /b 1
+    )
 )
 
 echo(
