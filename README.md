@@ -62,10 +62,12 @@ D3FEND defenses you can deploy. Same cascade, cyber flavor.
 
 **Windows:** double-click **`start.bat`**  ·  **Mac/Linux:** `./start.sh`
 
-First run sets up a virtual environment, installs FastAPI + Uvicorn, and serves
-on **http://127.0.0.1:47811** (Python 3.10+). Reach it from your phone with
-Tailscale (install on both, `tailscale up`, open the printed `100.x` URL — keep
-it on your private tailnet).
+No install, no setup — it runs on the **Python standard library alone**
+(Python 3.8+), so there's nothing to `pip install`, no virtual environment, and
+no internet needed. The launcher opens your browser and serves on
+**http://127.0.0.1:47811**. You can also just run `python -m simlab` from this
+folder. Reach it from your phone with Tailscale (install on both, `tailscale up`,
+open the printed `100.x` URL — keep it on your private tailnet).
 
 ## Builder & report
 

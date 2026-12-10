@@ -9,14 +9,19 @@ function toast(m, err) {
   clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = "none"), 3200);
 }
 async function post(u, b) {
-  return (await fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: b ? JSON.stringify(b) : undefined })).json();
+  const r = await (await fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: b ? JSON.stringify(b) : undefined })).json();
+  refresh(); // reflect any state change immediately after an action
+  return r;
+}
+// Live updates via lightweight polling — no WebSocket dependency, so the
+// server runs on the Python standard library with nothing to install.
+let _pollTimer = null;
+async function refresh() {
+  try { const res = await fetch("/api/state"); if (res.ok) render(await res.json()); } catch (e) { /* transient */ }
 }
 function connect() {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onmessage = (m) => render(JSON.parse(m.data));
-  ws.onclose = () => setTimeout(connect, 1500);
-  ws.onerror = () => ws.close();
+  if (_pollTimer) clearInterval(_pollTimer);
+  _pollTimer = setInterval(refresh, 600);
 }
 
 // ---- sand table ----

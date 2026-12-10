@@ -1,36 +1,13 @@
 #!/usr/bin/env bash
-# CDCI-ST Simulation Lab - launcher for Linux/macOS (dev + Tailscale hosts)
-set -euo pipefail
+# CDCI-ST Simulation Lab launcher (macOS / Linux). No dependencies.
+set -e
 cd "$(dirname "$0")"
-
-export ANANKOS_HOST="${ANANKOS_HOST:-0.0.0.0}"
 export ANANKOS_PORT="${ANANKOS_PORT:-47811}"
-
-echo "============================================"
-echo " CDCI-ST SIMULATION LAB  (training simulation only)"
-echo "============================================"
-
-if [ ! -d ".venv" ]; then
-  echo "[setup] creating virtual environment..."
-  python3 -m venv .venv
-  # shellcheck disable=SC1091
-  source .venv/bin/activate
-  echo "[setup] installing dependencies..."
-  pip install --quiet --upgrade pip
-  pip install --quiet -r requirements.txt
-else
-  # shellcheck disable=SC1091
-  source .venv/bin/activate
+export ANANKOS_OPEN=1
+PY="$(command -v python3 || command -v python || true)"
+if [ -z "$PY" ]; then
+  echo "[ERROR] Python 3 not found. Install it from https://www.python.org/downloads/"
+  exit 1
 fi
-
-echo ""
-echo " Dashboard: http://127.0.0.1:${ANANKOS_PORT}"
-if command -v tailscale >/dev/null 2>&1; then
-  TSIP="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
-  [ -n "${TSIP}" ] && echo " Tailscale: http://${TSIP}:${ANANKOS_PORT}   (open this on your phone)"
-else
-  echo " Tailscale: not detected. Install + 'tailscale up' to reach this from your phone."
-fi
-echo ""
-
-exec python -m simlab
+echo "CDCI-ST Simulation Lab -> http://127.0.0.1:${ANANKOS_PORT}  (Ctrl+C to stop)"
+exec "$PY" -m simlab

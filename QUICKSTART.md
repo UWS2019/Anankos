@@ -7,8 +7,16 @@ runs locally; nothing touches real systems.
 
 **Windows:** double-click **`start.bat`**  ·  **Mac/Linux:** `./start.sh`
 
-First run creates a virtual environment, installs FastAPI + Uvicorn, opens your
-browser, and serves on **http://127.0.0.1:47811**. (Python 3.10+ on PATH.)
+No setup, no install. The lab runs on the **Python standard library alone**
+(Python 3.8+ on PATH) — nothing to `pip install`, no virtual environment, no
+internet needed. The launcher opens your browser and serves on
+**http://127.0.0.1:47811**.
+
+Prefer to run it by hand? From this folder:
+
+```
+python -m simlab
+```
 
 > Phone access: install Tailscale on this machine and your phone, `tailscale up`
 > on both, and open the `100.x` URL the launcher prints. Keep it on your private
