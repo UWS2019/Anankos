@@ -4,6 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CDCI-ST Simulation Lab</title>
+<script>
+/* apply saved theme before paint to avoid a flash */
+(function () {
+  try {
+    var t = localStorage.getItem("cdci-theme");
+    if (!t) t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+  } catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
+})();
+</script>
 <link rel="stylesheet" href="/static/styles.css">
 <link rel="stylesheet" href="/static/premium.css">
 </head>
@@ -14,6 +24,11 @@
   <div class="clock-wrap">T+<span id="clock">000</span><span class="clock-u">min</span></div>
   <div id="sev" class="sev nominal">Nominal</div>
   <div class="spacer"></div>
+  <button id="theme-toggle" class="theme-switch" role="switch" aria-checked="false" title="Toggle light / dark theme" aria-label="Toggle light or dark theme">
+    <span class="ts-ico ts-moon" aria-hidden="true">🌙</span>
+    <span class="ts-knob" aria-hidden="true"></span>
+    <span class="ts-ico ts-sun" aria-hidden="true">☀</span>
+  </button>
   <div class="btns">
     <button id="btn-start" class="primary">▶ Start</button>
     <button id="btn-pause">⏸ Pause</button>
@@ -148,5 +163,20 @@
 <div id="toast" class="toast" style="display:none"></div>
 <script src="/static/city.js"></script>
 <script src="/static/app.js"></script>
+<script>
+/* theme toggle wiring (independent of app.js) */
+(function () {
+  var btn = document.getElementById("theme-toggle");
+  if (!btn) return;
+  function sync() { btn.setAttribute("aria-checked", (document.documentElement.getAttribute("data-theme") === "light") ? "true" : "false"); }
+  sync();
+  btn.addEventListener("click", function () {
+    var next = (document.documentElement.getAttribute("data-theme") === "light") ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("cdci-theme", next); } catch (e) {}
+    sync();
+  });
+})();
+</script>
 </body>
 </html>

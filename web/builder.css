@@ -100,3 +100,49 @@ h2::before { content:""; width:3px; height:13px; border-radius:2px;
   border:1px solid rgba(45,212,191,.4); color:var(--ink); padding:12px 18px; border-radius:var(--r-md);
   z-index:50; max-width:90vw; font-weight:500; box-shadow:0 16px 50px -10px rgba(0,0,0,.7); backdrop-filter:blur(14px); }
 .toast.err { border-color:rgba(240,82,82,.55); }
+
+/* ===================== THEME SWITCH + LIGHT THEME ===================== */
+.theme-switch {
+  --w:54px; --h:26px; position:relative; width:var(--w); height:var(--h); flex:none; padding:0;
+  border-radius:999px; cursor:pointer; border:1px solid var(--glass-brd);
+  background:linear-gradient(180deg, rgba(56,189,248,.14), rgba(45,212,191,.10));
+  display:inline-flex; align-items:center; justify-content:space-between;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.35); transition:background .2s, border-color .2s;
+}
+.theme-switch .ts-ico { font-size:.72rem; line-height:1; width:22px; text-align:center; opacity:.85; pointer-events:none; }
+.theme-switch .ts-knob {
+  position:absolute; top:50%; left:3px; transform:translateY(-50%); width:20px; height:20px; border-radius:50%;
+  background:linear-gradient(180deg,#f8fbff,#d7e2f0); box-shadow:0 2px 6px rgba(0,0,0,.45);
+  transition:left .22s cubic-bezier(.4,0,.2,1), background .2s;
+}
+.theme-switch[aria-checked="true"] .ts-knob { left:calc(var(--w) - 23px); background:linear-gradient(180deg,#fff,#ffe6a6); }
+.theme-switch:hover { border-color:var(--accent); }
+
+:root[data-theme="light"] {
+  --bg0:#e7edf5; --bg1:#f3f7fc;
+  --glass:rgba(255,255,255,.82); --glass-2:rgba(255,255,255,.93);
+  --glass-brd:rgba(45,65,95,.18); --glass-brd2:rgba(45,65,95,.10);
+  --ink:#172231; --ink-2:#33455c; --muted:#54657c; --faint:#8192a6;
+  --accent:#0d9488; --accent2:#0369a1; --accent-ink:#ffffff; --alert:#dc2626;
+}
+:root[data-theme="light"] body {
+  color:var(--ink);
+  background:
+    radial-gradient(1200px 680px at 84% -12%, rgba(13,148,136,.10), transparent 58%),
+    radial-gradient(1000px 640px at 6% -6%, rgba(3,105,161,.08), transparent 54%),
+    linear-gradient(180deg, var(--bg1), var(--bg0));
+}
+:root[data-theme="light"] header {
+  background:linear-gradient(180deg, rgba(255,255,255,.90), rgba(255,255,255,.66));
+  box-shadow:0 1px 0 rgba(255,255,255,.6), 0 14px 34px -22px rgba(30,50,80,.4);
+}
+:root[data-theme="light"] .brand { color:#132030; }
+:root[data-theme="light"] header button,
+:root[data-theme="light"] .opensim { color:var(--ink-2); }
+:root[data-theme="light"] header button:hover,
+:root[data-theme="light"] .opensim:hover { color:var(--accent); }
+:root[data-theme="light"] .namein,
+:root[data-theme="light"] input[type=text],
+:root[data-theme="light"] input:not([type]),
+:root[data-theme="light"] select { background:rgba(255,255,255,.88); color:var(--ink); border-color:var(--glass-brd); }
+/* the editing canvas stays dark on purpose (tactical display) */
