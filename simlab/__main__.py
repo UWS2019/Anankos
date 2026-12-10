@@ -26,7 +26,9 @@ def _open_browser(url: str):
 
 
 if __name__ == "__main__":
-    host = os.environ.get("ANANKOS_HOST", "0.0.0.0")
+    # Secure by default: loopback only. To expose on your LAN / Tailscale for
+    # phone access, set ANANKOS_HOST=0.0.0.0 explicitly (keep it on a trusted net).
+    host = os.environ.get("ANANKOS_HOST", "127.0.0.1")
     port = int(os.environ.get("ANANKOS_PORT", "47811"))
     httpd = make_server(host, port)
     _open_browser(f"http://127.0.0.1:{port}")

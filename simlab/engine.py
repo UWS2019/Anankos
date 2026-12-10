@@ -7,6 +7,7 @@ Scenarios compiled from plain English auto-play one step per tick.
 from __future__ import annotations
 
 import json
+import re
 import time
 from copy import deepcopy
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 from . import world
 
 DATA = Path(__file__).parent / "data"
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{3,8}$")
 MILESTONES = {
     "blackout": "Town-wide power loss",
     "water_loss": "Public water supply lost",
@@ -49,8 +51,14 @@ class SimEngine:
         allowed = {"firm", "firm_full", "client", "site", "prepared_by",
                    "engagement", "classification", "accent"}
         for k, v in (payload or {}).items():
-            if k in allowed and isinstance(v, str):
-                self.report_meta[k] = v.strip()
+            if k not in allowed or not isinstance(v, str):
+                continue
+            v = v.strip()
+            # accent is rendered raw into report CSS/SVG — only accept a hex color
+            if k == "accent" and not _HEX_COLOR.match(v):
+                continue
+            # bound free-text fields so a client cannot store unbounded data
+            self.report_meta[k] = v[:200]
         return {"ok": True, "meta": self.report_meta}
 
     # -- lifecycle -----------------------------------------------------------

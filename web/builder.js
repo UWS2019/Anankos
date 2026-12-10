@@ -7,6 +7,8 @@ const RES_COLOR = { power: "#fbbf24", water: "#38bdf8", fuel: "#f59e0b", comms: 
 let KINDS = {}, TOWN = { name: "Marin", facilities: {}, links: [] }, SEL = null;
 
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const svg = () => $("canvas");
 function el(t, a = {}, txt) { const e = document.createElementNS(SVGNS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; }
 function toast(m, err) { const t = $("toast"); t.textContent = m; t.className = "toast" + (err ? " err" : ""); t.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = "none"), 2800); }
@@ -82,9 +84,9 @@ function renderInspector() {
   const f = SEL && TOWN.facilities[SEL];
   if (!f) { $("inspector").innerHTML = `<div class="hint">Select a facility on the canvas.</div>`; return; }
   $("inspector").innerHTML = `
-    <div class="field"><label>Name</label><input id="i-name" value="${f.name.replace(/"/g, "&quot;")}"></div>
-    <div class="row"><b>kind</b> ${KINDS[f.kind] ? KINDS[f.kind].label : f.kind} <span class="mono">${f.kind}</span></div>
-    ${f.kind === "power_gen" ? `<div class="field"><label>Capacity (MW)</label><input id="i-cap" value="${f.params.capacity_mw || 120}"></div>` : ""}
+    <div class="field"><label>Name</label><input id="i-name" value="${esc(f.name)}"></div>
+    <div class="row"><b>kind</b> ${esc(KINDS[f.kind] ? KINDS[f.kind].label : f.kind)} <span class="mono">${esc(f.kind)}</span></div>
+    ${f.kind === "power_gen" ? `<div class="field"><label>Capacity (MW)</label><input id="i-cap" value="${esc(f.params.capacity_mw || 120)}"></div>` : ""}
     <button id="i-remove" class="danger" style="margin-top:10px;width:100%">Remove facility</button>`;
   $("i-name").oninput = (e) => { f.name = e.target.value; renderCanvas(); };
   if ($("i-cap")) $("i-cap").oninput = (e) => { f.params.capacity_mw = parseFloat(e.target.value) || 120; };

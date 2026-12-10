@@ -3,6 +3,10 @@
 let STATE = null, EVT = null;
 const $ = (id) => document.getElementById(id);
 const KIND = {}; // facility_kinds, filled from state
+// Escape untrusted values (facility names, scenario text, event messages, AI
+// output) before putting them in innerHTML — prevents DOM-based XSS.
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function toast(m, err) {
   const t = $("toast"); t.textContent = m; t.className = "toast" + (err ? " err" : ""); t.style.display = "block";
@@ -38,11 +42,11 @@ function openInspector(fid, cx, cy) {
   if (!STATE) return;
   const f = STATE.town.facilities[fid]; if (!f) return;
   const st = (STATE.derived.facility_status || {})[fid] || { status: "ok", condition: 1, repair_min: 0 };
-  const kindLabel = (KIND[f.kind] || {}).label || f.kind;
-  const nm = (id) => STATE.town.facilities[id] ? STATE.town.facilities[id].name : id;
+  const kindLabel = esc((KIND[f.kind] || {}).label || f.kind);
+  const nm = (id) => esc(STATE.town.facilities[id] ? STATE.town.facilities[id].name : id);
   const up = STATE.town.links.filter((l) => l.dst === fid);
   const down = STATE.town.links.filter((l) => l.src === fid);
-  const linkLi = (l, other) => `<li><span class="ln-res ${l.resource}">${l.resource}</span> ${nm(other)}
+  const linkLi = (l, other) => `<li><span class="ln-res ${esc(l.resource)}">${esc(l.resource)}</span> ${nm(other)}
     ${l.cut ? '<span class="ln-cut">✂ cut</span>' : ''}</li>`;
   const stPct = Math.round((st.condition != null ? st.condition : 1) * 100);
   const effect = st.status === "down"
@@ -52,7 +56,7 @@ function openInspector(fid, cx, cy) {
   const html = `
     <div class="fp-head">
       <span class="fp-ic">${INS_GLYPH[f.kind] || "■"}</span>
-      <div><div class="fp-nm">${f.name}</div><div class="fp-kind">${kindLabel}</div></div>
+      <div><div class="fp-nm">${esc(f.name)}</div><div class="fp-kind">${kindLabel}</div></div>
       <button class="fp-x" id="fp-x">✕</button>
     </div>
     <div class="fp-badges">
@@ -107,7 +111,7 @@ function renderFeed() {
       : e.source === "scenario" ? "scn" : "";
   $("log").innerHTML = STATE.events.slice().reverse().map((e) =>
     `<div class="ev ${e.level} ${srcClass(e)}"><span class="t">T+${String(e.tick).padStart(3, "0")}</span>
-      <span class="tg">${e.tag}</span><span class="m">${e.message}</span></div>`).join("");
+      <span class="tg">${esc(e.tag)}</span><span class="m">${esc(e.message)}</span></div>`).join("");
 }
 
 // ---- physical attack palette ----
@@ -129,12 +133,12 @@ function renderTargets() {
   if (et.scope === "link") {
     $("tgt-label").textContent = "Target line";
     sel.innerHTML = STATE.town.links.map((l) =>
-      `<option value="${l.src}>${l.dst}">${STATE.town.facilities[l.src].name} → ${STATE.town.facilities[l.dst].name} (${l.resource})</option>`).join("");
+      `<option value="${esc(l.src + ">" + l.dst)}">${esc(STATE.town.facilities[l.src].name)} → ${esc(STATE.town.facilities[l.dst].name)} (${esc(l.resource)})</option>`).join("");
   } else {
     $("tgt-label").textContent = "Target facility";
     const kinds = new Set(et.targets || []);
     sel.innerHTML = Object.values(STATE.town.facilities).filter((f) => kinds.has(f.kind))
-      .map((f) => `<option value="${f.id}">${f.name}</option>`).join("");
+      .map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("");
   }
 }
 async function launch() {
@@ -162,7 +166,7 @@ function renderCyber() {
     sel.onchange = cyDesc; sel.dataset.built = "1";
   }
   const fac = $("cy-fac");
-  fac.innerHTML = Object.values(STATE.town.facilities).map((f) => `<option value="${f.id}">${f.name}</option>`).join("");
+  fac.innerHTML = Object.values(STATE.town.facilities).map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("");
   cyDesc();
 }
 function cyDesc() {
@@ -224,7 +228,7 @@ function money(n, cur = "$") {
 
 function cmpColumn(side, m) {
   const strip = m.facility_worst.map((f) =>
-    `<span class="cmp-fac ${f.status}" title="${f.name}: ${f.status.toUpperCase()}">${CMP_GLYPH[f.kind] || "■"}</span>`).join("");
+    `<span class="cmp-fac ${esc(f.status)}" title="${esc(f.name)}: ${esc(f.status.toUpperCase())}">${CMP_GLYPH[f.kind] || "■"}</span>`).join("");
   const landed = (m.score.hit || 0) + (m.score.mitigated || 0);
   const row = (k, v, cls = "") => `<div class="cmp-row"><span class="ck">${k}</span><span class="cv ${cls}">${v}</span></div>`;
   return `<div class="cmp-col ${side === "undef" ? "cu" : "cd"}">
@@ -241,8 +245,8 @@ function cmpColumn(side, m) {
 }
 
 function renderCompare(data) {
-  const sgs = data.safeguards_modeled.map((s) => s.name).join(" · ") || "resilience baseline";
-  $("cmp-sub").innerHTML = `<b>${data.title}</b> <span class="cmp-srcpill">${data.source === "ai" ? "AI" : "parser"}</span>
+  const sgs = data.safeguards_modeled.map((s) => esc(s.name)).join(" · ") || "resilience baseline";
+  $("cmp-sub").innerHTML = `<b>${esc(data.title)}</b> <span class="cmp-srcpill">${data.source === "ai" ? "AI" : "parser"}</span>
     <div class="cmp-modeled">Modeled posture: ${sgs}</div>`;
   $("cmp-body").innerHTML = cmpColumn("undef", data.undefended) +
     `<div class="cmp-vs">vs</div>` + cmpColumn("def", data.defended);

@@ -6,14 +6,24 @@ embedded defended-vs-undefended comparison (r['comparison'], may be None).
 from __future__ import annotations
 
 import html
+import re
 
 SEV_COLOR = {"nominal": "#16a34a", "degraded": "#d97706", "severe": "#ea580c", "catastrophic": "#dc2626"}
 ST_COLOR = {"ok": "#16a34a", "degraded": "#d97706", "down": "#dc2626"}
 PRIO_COLOR = {"High": "#dc2626", "Medium": "#d97706", "Low": "#64748b"}
 
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{3,8}$")
+
 
 def _e(s):
     return html.escape(str(s))
+
+
+def _color(c, default="#0f766e"):
+    """Only ever emit a validated hex color — the accent is interpolated raw into
+    <style>/SVG attributes, so anything else would be an injection vector."""
+    c = (c or "").strip()
+    return c if _HEX_COLOR.match(c) else default
 
 
 def _sev_badge(sev):
@@ -122,7 +132,7 @@ def _economics_section(ec, accent):
 
 def render_html(r):
     m = r.get("meta", {})
-    accent = m.get("accent") or "#0f766e"
+    accent = _color(m.get("accent"))
     firm = m.get("firm") or "CDCI-ST"
     firm_full = m.get("firm_full") or "Civilian Defense Critical Infrastructure-Support Team"
     client = m.get("client") or ""

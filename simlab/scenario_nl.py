@@ -176,10 +176,30 @@ def compile_with_ai(text, timeout=20):
             data = json.loads(r.read())
         raw = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
         scn = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
-        scn.setdefault("title", _title(text)); scn["narrative"] = text.strip(); scn["source"] = "ai"
-        scn.setdefault("safeguards", [])
-        if not scn.get("steps"):
+        if not isinstance(scn, dict):
             return None
+        # Don't trust the model's structure — keep only well-formed steps with
+        # bounded string fields (defense in depth against a bad/compromised reply).
+        steps = []
+        for s in scn.get("steps", []) if isinstance(scn.get("steps"), list) else []:
+            if not isinstance(s, dict):
+                continue
+            clean = {}
+            for k, v in s.items():
+                if isinstance(v, str):
+                    clean[k] = v[:200]
+                elif isinstance(v, (int, float, bool)):
+                    clean[k] = v
+            if clean:
+                steps.append(clean)
+        if not steps:
+            return None
+        scn["steps"] = steps[:40]
+        sgs = scn.get("safeguards", [])
+        scn["safeguards"] = [x[:60] for x in sgs if isinstance(x, str)][:20] if isinstance(sgs, list) else []
+        scn["title"] = _title(text)
+        scn["narrative"] = text.strip()
+        scn["source"] = "ai"
         return scn
     except Exception:
         return None
