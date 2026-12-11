@@ -174,27 +174,37 @@ def solve(town, safeguards_on, advance=False):
         status[fid] = {"status": st, "condition": round(_cond(f), 2),
                        "repair_min": round(f.get("repair_min", 0.0))}
 
-    # A severed supply line degrades exactly the facility it feeds — the effect
-    # stays local (no grid cascade) unless the resource is power, which the
-    # power math above already propagates per-link. So "water main break to the
-    # power plant" marks only the power plant, as named.
-    _RES_LABEL = {"water": "water", "fuel": "fuel", "comms": "comms"}
+    # Per-facility loss of a connected utility (water / fuel / comms). A facility
+    # that is wired for a resource but isn't receiving it — because the hub that
+    # produces it is down, OR its supply line is cut — is degraded locally.
+    # Power is already propagated by the grid solver above, so it is excluded.
+    # This is what makes a telecom outage show up at EVERY connected facility
+    # (not just the airport), and a single severed line show up at just one.
+    _RES_LABEL = {"water": "water", "fuel": "fuel", "comms": "comms/network"}
+    _produced = {"water": water_out, "fuel": fuel_ok, "comms": comms_ok}
+    town_outage = set()
     local_loss = False
-    for ln in links:
-        if not (ln.get("cut") and not cut_bypass):
-            continue
-        res = ln.get("resource")
-        if res not in _RES_LABEL:
-            continue  # power handled by the grid solver
-        produced = {"water": water_out, "fuel": fuel_ok, "comms": comms_ok}[res]
-        if not produced:
-            continue  # utility is down everywhere; the cut line is moot
-        dst = ln.get("dst")
-        f = fac.get(dst)
-        if f and status.get(dst, {}).get("status") == "ok":
-            status[dst]["status"] = "degraded"
-            notes.append(f"{f['name']} lost {_RES_LABEL[res]} supply (line severed)")
+    for fid, f in fac.items():
+        for res in ("water", "fuel", "comms"):
+            feeds = [ln for ln in links
+                     if ln.get("dst") == fid and ln.get("resource") == res]
+            if not feeds:
+                continue  # not wired for this resource
+            receiving = _produced[res] and any(
+                not (ln.get("cut") and not cut_bypass) for ln in feeds)
+            if receiving:
+                continue
+            if status[fid]["status"] == "ok":
+                status[fid]["status"] = "degraded"
             local_loss = True
+            if _produced[res]:
+                notes.append(f"{f['name']} lost {_RES_LABEL[res]} supply (line severed)")
+            else:
+                town_outage.add(res)   # hub down -> summarize once, below
+    for res in sorted(town_outage):
+        if res == "water":
+            continue  # already reported as "public water supply lost"
+        notes.append(f"town-wide {_RES_LABEL[res]} outage")
     if local_loss and SEV_RANK[sev] < SEV_RANK["degraded"]:
         sev = "degraded"
 
