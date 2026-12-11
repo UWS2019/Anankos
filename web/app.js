@@ -128,17 +128,27 @@ function renderAttackPalette() {
   renderTargets();
 }
 function curEvt() { return STATE.event_types.find((e) => e.id === EVT); }
+// Rebuild a <select> only when its options actually change, and keep the
+// user's current choice. The 600ms poll re-renders everything, so without
+// this the dropdown would snap back to the first option (and close) mid-pick.
+function fillSelect(sel, html) {
+  if (sel.dataset.sig === html) return;       // unchanged — leave it alone
+  const prev = sel.value;
+  sel.innerHTML = html;
+  sel.dataset.sig = html;
+  if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+}
 function renderTargets() {
   const et = curEvt(); const sel = $("evt-target");
   if (et.scope === "link") {
     $("tgt-label").textContent = "Target line";
-    sel.innerHTML = STATE.town.links.map((l) =>
-      `<option value="${esc(l.src + ">" + l.dst)}">${esc(STATE.town.facilities[l.src].name)} → ${esc(STATE.town.facilities[l.dst].name)} (${esc(l.resource)})</option>`).join("");
+    fillSelect(sel, STATE.town.links.map((l) =>
+      `<option value="${esc(l.src + ">" + l.dst)}">${esc(STATE.town.facilities[l.src].name)} → ${esc(STATE.town.facilities[l.dst].name)} (${esc(l.resource)})</option>`).join(""));
   } else {
     $("tgt-label").textContent = "Target facility";
     const kinds = new Set(et.targets || []);
-    sel.innerHTML = Object.values(STATE.town.facilities).filter((f) => kinds.has(f.kind))
-      .map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("");
+    fillSelect(sel, Object.values(STATE.town.facilities).filter((f) => kinds.has(f.kind))
+      .map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join(""));
   }
 }
 async function launch() {
@@ -165,8 +175,8 @@ function renderCyber() {
     sel.innerHTML = STATE.cyber.map((t) => `<option value="${t.id}">${t.id} · ${t.name}</option>`).join("");
     sel.onchange = cyDesc; sel.dataset.built = "1";
   }
-  const fac = $("cy-fac");
-  fac.innerHTML = Object.values(STATE.town.facilities).map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("");
+  fillSelect($("cy-fac"), Object.values(STATE.town.facilities)
+    .map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join(""));
   cyDesc();
 }
 function cyDesc() {
