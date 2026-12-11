@@ -174,6 +174,30 @@ def solve(town, safeguards_on, advance=False):
         status[fid] = {"status": st, "condition": round(_cond(f), 2),
                        "repair_min": round(f.get("repair_min", 0.0))}
 
+    # A severed supply line degrades exactly the facility it feeds — the effect
+    # stays local (no grid cascade) unless the resource is power, which the
+    # power math above already propagates per-link. So "water main break to the
+    # power plant" marks only the power plant, as named.
+    _RES_LABEL = {"water": "water", "fuel": "fuel", "comms": "comms"}
+    local_loss = False
+    for ln in links:
+        if not (ln.get("cut") and not cut_bypass):
+            continue
+        res = ln.get("resource")
+        if res not in _RES_LABEL:
+            continue  # power handled by the grid solver
+        produced = {"water": water_out, "fuel": fuel_ok, "comms": comms_ok}[res]
+        if not produced:
+            continue  # utility is down everywhere; the cut line is moot
+        dst = ln.get("dst")
+        f = fac.get(dst)
+        if f and status.get(dst, {}).get("status") == "ok":
+            status[dst]["status"] = "degraded"
+            notes.append(f"{f['name']} lost {_RES_LABEL[res]} supply (line severed)")
+            local_loss = True
+    if local_loss and SEV_RANK[sev] < SEV_RANK["degraded"]:
+        sev = "degraded"
+
     return {
         "grid_ok": grid_ok, "generation_mw": round(gen_mw, 0),
         "water_ok": water_out, "fuel_ok": fuel_ok, "comms_ok": comms_ok,

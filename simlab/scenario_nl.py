@@ -20,7 +20,7 @@ KIND_ID = {"power_gen": "gen", "substation": "sub", "water_treatment": "tx",
 
 FAC_WORDS = [
     (r"substation|switchyard|switchgear|transformer", "sub"),
-    (r"power plant|power station|generation|generating", "gen"),
+    (r"power ?plant|powerplant|power station|generating station|generation plant|generating", "gen"),
     (r"water treatment|treatment plant", "tx"),
     (r"pump(ing)?( station)?|lift station", "pump"),
     (r"fuel|depot|terminal|tank farm|refinery", "fuel"),
@@ -90,36 +90,69 @@ def _nearest_fac(pos, facs, default):
     return min(facs, key=lambda h: abs(h[0] - pos))[1]
 
 
-# links that exist in the default town, by (src,dst)
-VALID_LINKS = {("gen", "sub"), ("sub", "tx"), ("sub", "pump"), ("sub", "fuel"),
-               ("sub", "hosp"), ("sub", "govt"), ("sub", "apt"), ("sub", "tel"),
-               ("tx", "pump"), ("pump", "hosp"), ("pump", "govt"), ("fuel", "hosp"), ("tel", "apt")}
+# which utility is being cut, inferred from the asset/resource words used.
+# Ordered: a more specific resource word wins over a bare one.
+_RES_WORDS = [
+    ("fuel",  r"\bfuel\b|refuel|diesel|jet ?fuel|petroleum|gasoline|gas line|gas main"),
+    ("water", r"\bwater\b|water ?main|\bpipe\b|pipeline|\bsewer\b|potable|aqueduct|\bhydrant\b|\bmain\b"),
+    ("comms", r"fiber|fibre|telecom|communicat|\bcomms?\b|internet|data ?line|data ?cable|carrier|phone ?line"),
+    ("power", r"power ?line|power ?feeder|power ?cable|\bfeeder\b|electric(al|ity)?|\bgrid\b|transmission|high[- ]?voltage|\bhv\b"),
+]
+# utility -> the hub facility that distributes it in the reference town
+_RES_SRC = {"water": "pump", "fuel": "fuel", "comms": "tel", "power": "sub"}
+# human-readable name for the severed line, by resource
+_ASSET_NAME = {"water": "water main", "fuel": "fuel line",
+               "comms": "fiber line", "power": "power feeder"}
+# if nothing is named, a resource's typical downstream target
+_RES_DEFAULT_DST = {"water": "hosp", "fuel": "hosp", "comms": "apt", "power": "hosp"}
 
 
-def _digin_target(t, facs, pos):
-    fid = _nearest_fac(pos, facs, None)
-    if re.search(r"\bfuel\b|refuel|diesel|jet fuel", t):
-        return "fuel>hosp"
-    if re.search(r"water|\bpipe\b|pipeline|\bmain\b|pump|treatment|sewer|potable", t):
-        tgt = fid if fid in ("hosp", "govt") else "hosp"
-        return f"pump>{tgt}"
-    if re.search(r"fiber|telecom|comms?|internet|data|carrier", t):
-        return "tel>apt"
-    if fid and ("sub", fid) in VALID_LINKS:
-        return f"sub>{fid}"
-    return "sub>hosp"
+def _resource_of(t):
+    for res, pat in _RES_WORDS:
+        if re.search(pat, t):
+            return res
+    return None
 
 
-# human-readable name for the severed asset, by link source
-_ASSET_NAME = {"pump": "water main", "tx": "water main", "fuel": "fuel line",
-               "tel": "fiber line", "sub": "power feeder", "gen": "power feeder"}
+def _digin_target(links, facs, pos, t):
+    """Resolve a dig-in to the exact (src>dst) supply line named in the text.
+
+    The destination is the facility actually named; the resource is the one
+    whose words appear. We then pick the real link of that resource that feeds
+    the named facility, so "water main break to the power plant" cuts the water
+    line to the power plant — not a defaulted line to the hospital.
+    """
+    res = _resource_of(t)
+    hub = _RES_SRC.get(res) if res else None
+    # the target is the named facility, but never the utility's own hub
+    cands = [h for h in facs if not (hub and h[1] == hub)]
+    dst = _nearest_fac(pos, cands, None) or _nearest_fac(pos, facs, None)
+
+    if dst is None:  # nothing named -> resource-appropriate default
+        r = res or "power"
+        return f"{_RES_SRC[r]}>{_RES_DEFAULT_DST[r]}", r
+
+    # what actually feeds this facility, resource -> source
+    feeds = {ln["resource"]: ln["src"] for ln in links if ln["dst"] == dst}
+    # prefer the named resource; otherwise fall back through the facility's real feeds
+    order = ([res] if res else []) + [r for r in ("power", "water", "fuel", "comms")
+                                      if r != res]
+    for r in order:
+        if r in feeds:
+            return f"{feeds[r]}>{dst}", r
+    # resource named but no such line exists to this facility: emit it anyway
+    # against its hub (apply_event will no-op if the link truly doesn't exist)
+    r = res or "power"
+    return f"{_RES_SRC[r]}>{dst}", r
 
 
 def compile_scenario(text):
     t = text.lower()
     facs = _facilities_in(t)
-    NAMES = {f["id"]: f["name"] for f in json.loads(__import__("pathlib").Path(
-        __file__).with_name("data").joinpath("site_cdci.json").read_text(encoding="utf-8"))["facilities"].values()}
+    _town = json.loads(__import__("pathlib").Path(__file__).with_name("data")
+                       .joinpath("site_cdci.json").read_text(encoding="utf-8"))
+    NAMES = {f["id"]: f["name"] for f in _town["facilities"].values()}
+    LINKS = _town["links"]
 
     safeguards = [sid for sid, pat in SAFEGUARD_WORDS.items() if re.search(pat, t)]
 
@@ -143,9 +176,9 @@ def compile_scenario(text):
         if op == "event":
             et = payload
             if et == "digin":
-                target = _digin_target(t, facs, pos)
+                target, res = _digin_target(LINKS, facs, pos, t)
                 src, dst = target.split(">")
-                asset = _ASSET_NAME.get(src, "feeder line")
+                asset = _ASSET_NAME.get(res, "feeder line")
                 steps.append({"op": "event", "event": "digin", "target": target,
                               "text": f"Construction crew severs the {asset} to {NAMES.get(dst, dst)}."})
             else:

@@ -23,6 +23,7 @@
     {"src": "sub",  "dst": "tel",  "resource": "power"},
 
     {"src": "tx",   "dst": "pump", "resource": "water"},
+    {"src": "pump", "dst": "tx",   "resource": "water"},
     {"src": "pump", "dst": "gen",  "resource": "water"},
     {"src": "pump", "dst": "sub",  "resource": "water"},
     {"src": "pump", "dst": "fuel", "resource": "water"},
