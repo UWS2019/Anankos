@@ -19,15 +19,15 @@ KIND_ID = {"power_gen": "gen", "substation": "sub", "water_treatment": "tx",
            "government": "govt", "airport": "apt", "telecom": "tel"}
 
 FAC_WORDS = [
-    (r"substation|switchyard|switchgear|transformer", "sub"),
+    (r"substation|switchyard|switchgear|transformer|distribution station", "sub"),
     (r"power ?plant|powerplant|power station|generating station|generation plant|generating", "gen"),
-    (r"water treatment|treatment plant", "tx"),
-    (r"pump(ing)?( station)?|lift station", "pump"),
-    (r"fuel|depot|terminal|tank farm|refinery", "fuel"),
-    (r"hospital|medical cent|\bicu\b|\ber\b", "hosp"),
-    (r"government|city hall|civic|municipal", "govt"),
-    (r"airport|airfield|runway|\batc\b", "apt"),
-    (r"telecom|carrier|\bisp\b|cell tower|fiber hub|central office", "tel"),
+    (r"water treatment|treatment plant|filtration plant|water plant|\bwtp\b|potable water plant", "tx"),
+    (r"pump(ing)?( station)?|lift station|booster station|water tower|reservoir", "pump"),
+    (r"fuel|depot|tank farm|refinery|petroleum|fuel storage", "fuel"),
+    (r"hospital|medical cent|trauma cent|clinic|emergency department|\bicu\b|\ber\b", "hosp"),
+    (r"government|city hall|civic|municipal|town hall|county seat|capitol|statehouse|\beoc\b|emergency operations", "govt"),
+    (r"airport|airfield|air field|aerodrome|runway|\batc\b", "apt"),
+    (r"telecom|carrier|\bisp\b|cell tower|fiber hub|central office|data cent|comms? hub|network hub|\bpsap\b|911 cent", "tel"),
 ]
 
 # linear buried assets and the ways they get damaged (matched in either order,
@@ -36,14 +36,18 @@ _ASSET = r"(?:water |gas |fuel |power |fiber |comms? )?(?:main|line|cable|feeder
 _BREAK = r"(?:cut|sever|damag|ruptur|rupture|broke|broken|break|breach|struck|hit|dug|nick|snapp|punctur|sliced?)"
 
 EVENT_WORDS = {
-    "vehicle": r"vehicle|\bcar\b|truck|collision|crash(ed|es)?|ram(med|s|ming)?|drove into|slam(med|s)? into|plow(ed)? into",
+    "vehicle": (r"vehicle|\bcar\b|truck|lorry|\bvan\b|\bsemi\b|tanker|\bvbied\b|vehicle[- ]borne|"
+                r"collision|crash(ed|es)?|ram(med|s|ming)?|drove into|driven into|slam(med|s)? into|"
+                r"smash(ed)? into|plow(ed)? into"),
     "digin":   (r"dig[- ]?in|excavat|backhoe|\bboring\b|\bauger\b|trench|construction|"
                 r"dug up|cable cut|"
                 + _BREAK + r"\w*\b.{0,30}\b" + _ASSET + r"|"      # verb ... asset  ("cut the water main")
                 + _ASSET + r"\b.{0,30}\b" + _BREAK + r"|"          # asset ... verb  ("water pipe was cut")
                 + r"\bwater main\b"),
-    "drone":   r"drone|\buas\b|\buav\b|quadcopter|aerial strike|loitering munition",
-    "theft":   r"theft|thie(f|ves)|stole|stolen|copper|vandal|sabot|gunfire|shot up|shoot(ing)? up|tamper|siphon",
+    "drone":   (r"drone|\buas\b|\buav\b|\bfpv\b|quadcopter|octocopter|aerial (strike|attack)|"
+                r"loitering munition|drone (swarm|strike)"),
+    "theft":   (r"theft|thie(f|ves)|stole|stolen|copper|vandal|sabot|gunfire|shot up|shoot(ing)? up|"
+                r"tamper|siphon|burglar|loot(ed|ing)?|metal theft|arson|incendiary|molotov"),
 }
 
 CYBER_WORDS = {
@@ -90,6 +94,22 @@ def _nearest_fac(pos, facs, default):
     return min(facs, key=lambda h: abs(h[0] - pos))[1]
 
 
+def _cluster_starts(starts, window=35):
+    """Collapse match positions that belong to the same action.
+
+    An OR-pattern can match twice inside one phrase ("truck" and "rams" both
+    hit the vehicle pattern), so we keep one start per cluster. Positions far
+    apart ("drone ... substation AND drone ... airport") stay separate, which
+    is how multiple distinct events in one scenario are detected.
+    """
+    out = []
+    for s in sorted(set(starts)):
+        if out and s - out[-1] <= window:
+            continue
+        out.append(s)
+    return out
+
+
 # which utility is being cut, inferred from the asset/resource words used.
 # Ordered: a more specific resource word wins over a bare one.
 _RES_WORDS = [
@@ -122,7 +142,11 @@ def _digin_target(links, facs, pos, t):
     the named facility, so "water main break to the power plant" cuts the water
     line to the power plant — not a defaulted line to the hospital.
     """
-    res = _resource_of(t)
+    # read the resource from the words around THIS dig-in, not the whole
+    # scenario — otherwise an earlier clause ("fuel depot ... ; sever fiber to
+    # the airport") would steal the resource from a later one.
+    local = t[max(0, pos - 12):pos + 60]
+    res = _resource_of(local)
     hub = _RES_SRC.get(res) if res else None
     # the target is the named facility, but never the utility's own hub
     cands = [h for h in facs if not (hub and h[1] == hub)]
@@ -156,15 +180,13 @@ def compile_scenario(text):
 
     safeguards = [sid for sid, pat in SAFEGUARD_WORDS.items() if re.search(pat, t)]
 
-    found = []  # (pos, op, payload)
+    found = []  # (pos, op, payload) — multiple of each type, in order
     for etype, pat in EVENT_WORDS.items():
-        m = re.search(pat, t)
-        if m:
-            found.append((m.start(), "event", etype))
+        for p in _cluster_starts(m.start() for m in re.finditer(pat, t)):
+            found.append((p, "event", etype))
     for tech, pat in CYBER_WORDS.items():
-        m = re.search(pat, t)
-        if m:
-            found.append((m.start(), "cyber", tech))
+        for p in _cluster_starts(m.start() for m in re.finditer(pat, t)):
+            found.append((p, "cyber", tech))
     if not any(o == "cyber" for _, o, _ in found):
         m = re.search(CYBER_GENERIC, t)
         if m:

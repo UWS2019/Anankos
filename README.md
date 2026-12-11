@@ -80,7 +80,7 @@ open the printed `100.x` URL — keep it on your private tailnet).
 
 ```
 simlab/
-  app.py          FastAPI: REST + WebSocket + static hosting
+  app.py          HTTP server (Python stdlib): REST + static hosting
   world.py        facility graph: cascade solver, repair, consequence scoring
   engine.py       events, safeguards, cyber, scenarios, report data
   scenario_nl.py  plain-English → event sequence (on-device parser + optional AI)

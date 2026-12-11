@@ -7,6 +7,10 @@ REM ===================================================================
 setlocal
 set ANANKOS_PORT=47811
 set ANANKOS_OPEN=1
+REM --- OPTIONAL: cloud AI scenario parsing (the strong offline engine is the
+REM     default and needs none of this). To enable richer free-form parsing,
+REM     remove "REM " below and paste your Anthropic API key:
+REM set ANANKOS_API_KEY=sk-ant-...
 cd /d "%~dp0"
 
 echo(
