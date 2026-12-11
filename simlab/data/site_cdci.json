@@ -21,10 +21,32 @@
     {"src": "sub",  "dst": "govt", "resource": "power"},
     {"src": "sub",  "dst": "apt",  "resource": "power"},
     {"src": "sub",  "dst": "tel",  "resource": "power"},
+
     {"src": "tx",   "dst": "pump", "resource": "water"},
+    {"src": "pump", "dst": "gen",  "resource": "water"},
+    {"src": "pump", "dst": "sub",  "resource": "water"},
+    {"src": "pump", "dst": "fuel", "resource": "water"},
     {"src": "pump", "dst": "hosp", "resource": "water"},
     {"src": "pump", "dst": "govt", "resource": "water"},
+    {"src": "pump", "dst": "apt",  "resource": "water"},
+    {"src": "pump", "dst": "tel",  "resource": "water"},
+
+    {"src": "fuel", "dst": "gen",  "resource": "fuel"},
+    {"src": "fuel", "dst": "sub",  "resource": "fuel"},
+    {"src": "fuel", "dst": "tx",   "resource": "fuel"},
+    {"src": "fuel", "dst": "pump", "resource": "fuel"},
     {"src": "fuel", "dst": "hosp", "resource": "fuel"},
+    {"src": "fuel", "dst": "govt", "resource": "fuel"},
+    {"src": "fuel", "dst": "apt",  "resource": "fuel"},
+    {"src": "fuel", "dst": "tel",  "resource": "fuel"},
+
+    {"src": "tel",  "dst": "gen",  "resource": "comms"},
+    {"src": "tel",  "dst": "sub",  "resource": "comms"},
+    {"src": "tel",  "dst": "tx",   "resource": "comms"},
+    {"src": "tel",  "dst": "pump", "resource": "comms"},
+    {"src": "tel",  "dst": "fuel", "resource": "comms"},
+    {"src": "tel",  "dst": "hosp", "resource": "comms"},
+    {"src": "tel",  "dst": "govt", "resource": "comms"},
     {"src": "tel",  "dst": "apt",  "resource": "comms"}
   ]
 }
