@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('guardian', {
   },
   openExternal: (url) => ipcRenderer.invoke('guardian:open-external', url),
 
+  // Wireless airspace (Bluetooth + nearby Wi-Fi survey around this device)
+  scanAirspace: () => ipcRenderer.invoke('guardian:airspace'),
+
   // Exports
   exportReport: (report, format) => ipcRenderer.invoke('guardian:export', { report, format }),
 

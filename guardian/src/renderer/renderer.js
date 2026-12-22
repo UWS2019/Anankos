@@ -92,6 +92,7 @@ const PHASE_LABEL = {
   discovery: 'Finding devices on your network',
   ports: 'Checking each device for risky services',
   wifi: 'Checking your Wi-Fi security',
+  airspace: 'Scanning the airspace (Bluetooth & nearby Wi-Fi)',
   analyze: 'Reviewing results'
 };
 
@@ -99,9 +100,10 @@ function onProgress(evt) {
   if (evt.type === 'phase') {
     $('scan-phase').textContent = (PHASE_LABEL[evt.phase] || evt.message || '') + '…';
     if (evt.phase === 'discovery') $('progress-bar').style.width = '8%';
-    if (evt.phase === 'ports') $('progress-bar').style.width = '55%';
-    if (evt.phase === 'wifi') $('progress-bar').style.width = '92%';
-    if (evt.phase === 'analyze') $('progress-bar').style.width = '97%';
+    if (evt.phase === 'ports') $('progress-bar').style.width = '52%';
+    if (evt.phase === 'wifi') $('progress-bar').style.width = '88%';
+    if (evt.phase === 'airspace') $('progress-bar').style.width = '93%';
+    if (evt.phase === 'analyze') $('progress-bar').style.width = '98%';
   }
   if (evt.type === 'progress' && evt.phase === 'discovery') {
     const pct = 8 + Math.round((evt.done / evt.total) * 42);
@@ -112,7 +114,7 @@ function onProgress(evt) {
     $('scan-counts').textContent = `found ${evt.count} device${evt.count === 1 ? '' : 's'}`;
   }
   if (evt.type === 'progress' && evt.phase === 'ports') {
-    const pct = 55 + Math.round((evt.done / evt.total) * 37);
+    const pct = 52 + Math.round((evt.done / evt.total) * 36);
     $('progress-bar').style.width = pct + '%';
     if (evt.current) $('scan-counts').textContent = `checking device ${evt.done + 1} of ${evt.total} (${evt.current})`;
   }
@@ -149,6 +151,12 @@ function renderResults(r) {
     if (c[s] > 0) badges.appendChild(el('span', `badge ${s}`, `${c[s]} ${s}`));
   });
   badges.appendChild(el('span', 'badge info', `${r.devices.length} devices`));
+  if (r.airspace) {
+    const bt = r.airspace.bluetooth;
+    const nnets = (r.airspace.wifiNetworks || []).length;
+    const nbt = bt && bt.devices ? bt.devices.length : 0;
+    badges.appendChild(el('span', 'badge info', `${nbt} bluetooth · ${nnets} nearby wi-fi`));
+  }
 
   // Findings
   const wrap = $('findings'); wrap.innerHTML = '';
@@ -160,6 +168,88 @@ function renderResults(r) {
 
   // Devices
   renderDevices(r);
+  // Wireless airspace (Bluetooth + nearby Wi-Fi)
+  renderAirspace(r);
+}
+
+function renderAirspace(r) {
+  const host = $('airspace-view');
+  if (!host) return;
+  host.innerHTML = '';
+  const a = r.airspace;
+  if (!a) {
+    host.appendChild(el('div', 'no-findings', '<div class="big">No airspace data.</div><div>Run a scan to survey the Bluetooth and Wi-Fi signals around this computer.</div>'));
+    return;
+  }
+
+  // ---- Bluetooth ----
+  const bt = a.bluetooth;
+  const btCard = el('div', 'air-card');
+  const btHead = el('div', 'air-card-head');
+  btHead.appendChild(el('span', 'air-ico bt'));
+  let btStatus = 'unavailable';
+  if (bt && bt.available) {
+    btStatus = bt.powered === false ? 'off' : 'on';
+  }
+  btHead.appendChild(el('div', 'air-card-title',
+    `Bluetooth <span class="air-state ${btStatus}">${btStatus === 'on' ? 'ON' : btStatus === 'off' ? 'OFF' : 'not detected'}</span>`));
+  if (bt && bt.discoverable === true) btHead.appendChild(el('span', 'air-warn', 'VISIBLE to nearby devices'));
+  btCard.appendChild(btHead);
+
+  if (bt && bt.available && bt.devices && bt.devices.length) {
+    const list = el('div', 'air-list');
+    bt.devices.forEach((d) => {
+      const row = el('div', 'air-row' + (d.connected ? ' live' : ''));
+      row.appendChild(el('div', 'air-name', esc(d.name || 'Unknown device')));
+      const sub = el('div', 'air-sub mono');
+      sub.appendChild(el('span', null, esc(d.address || 'paired')));
+      sub.appendChild(el('span', `air-tag ${d.connected ? 'ok' : ''}`, d.connected ? 'connected' : 'paired'));
+      row.appendChild(sub);
+      list.appendChild(row);
+    });
+    btCard.appendChild(list);
+  } else {
+    btCard.appendChild(el('div', 'air-empty mono',
+      bt && bt.available ? 'No paired Bluetooth devices.' : 'Bluetooth was off or could not be read on this computer.'));
+  }
+  host.appendChild(btCard);
+
+  // ---- Nearby Wi-Fi ----
+  const nets = a.wifiNetworks || [];
+  const myssid = (r.wifi && r.wifi.ssid || '').trim();
+  const wCard = el('div', 'air-card');
+  const wHead = el('div', 'air-card-head');
+  wHead.appendChild(el('span', 'air-ico wifi'));
+  wHead.appendChild(el('div', 'air-card-title', `Nearby Wi-Fi networks <span class="air-state on">${nets.length}</span>`));
+  wCard.appendChild(wHead);
+  if (nets.length) {
+    const list = el('div', 'air-list');
+    nets.forEach((n) => {
+      const mine = myssid && n.ssid && n.ssid.trim() === myssid;
+      const open = n.security && n.security.level === 'open';
+      const weak = n.security && ['wep', 'wpa'].includes(n.security.level);
+      const row = el('div', 'air-row' + (mine ? ' mine' : ''));
+      const nameWrap = el('div', 'air-name', esc(n.ssid || '(hidden network)'));
+      if (mine) nameWrap.appendChild(el('span', 'air-tag ok', 'your network'));
+      row.appendChild(nameWrap);
+      const sub = el('div', 'air-sub mono');
+      sub.appendChild(el('span', `air-tag ${open ? 'bad' : weak ? 'warn' : 'ok'}`, esc(n.security ? n.security.label : 'unknown')));
+      if (n.signal != null) sub.appendChild(el('span', null, `signal ${n.signal}%`));
+      if (n.channel != null) sub.appendChild(el('span', null, `ch ${n.channel}`));
+      if (n.bssid) sub.appendChild(el('span', 'dim', esc(n.bssid)));
+      row.appendChild(sub);
+      list.appendChild(row);
+    });
+    wCard.appendChild(list);
+  } else {
+    wCard.appendChild(el('div', 'air-empty mono', 'No nearby Wi-Fi networks were detected (Wi-Fi may be off, or scanning needs location permission on this OS).'));
+  }
+  host.appendChild(wCard);
+
+  // ---- RF note ----
+  const note = el('div', 'air-note');
+  note.innerHTML = '<b>About RF:</b> Guardian scans the two radios your computer actually has &mdash; Wi-Fi and Bluetooth. Other signals (sub-GHz remotes, Zigbee/Z-Wave, hidden transmitters, drone links) can only be seen with a Software Defined Radio (RTL-SDR / HackRF). See the matching item under <b>What to fix</b>.';
+  host.appendChild(note);
 }
 
 function renderFinding(f, i, routerUrl) {
@@ -217,13 +307,44 @@ $('btn-cancel').onclick = () => { show('start'); scanning = false; };
 $('btn-error-back').onclick = () => show('start');
 $('sub-fixes').onclick = () => selectSub('fixes');
 $('sub-devices').onclick = () => selectSub('devices');
+$('sub-airspace').onclick = () => selectSub('airspace');
 
 function selectSub(which) {
   $('sub-fixes').classList.toggle('active', which === 'fixes');
   $('sub-devices').classList.toggle('active', which === 'devices');
+  $('sub-airspace').classList.toggle('active', which === 'airspace');
   $('panel-fixes').classList.toggle('active', which === 'fixes');
   $('panel-devices').classList.toggle('active', which === 'devices');
+  $('panel-airspace').classList.toggle('active', which === 'airspace');
 }
+
+// ---- Standalone "scan surroundings only" (Bluetooth + nearby Wi-Fi) ----
+async function startAirspaceScan() {
+  if (scanning) return;
+  scanning = true;
+  show('scanning');
+  $('progress-bar').style.width = '20%';
+  $('scan-phase').textContent = 'Scanning the airspace (Bluetooth & nearby Wi-Fi)…';
+  $('scan-counts').textContent = 'listening to the radios around this device';
+  let report;
+  try {
+    report = await window.guardian.scanAirspace();
+  } catch (e) {
+    report = { ok: false, error: String(e && e.message || e) };
+  }
+  $('progress-bar').style.width = '100%';
+  scanning = false;
+  if (!report || !report.ok) {
+    $('error-msg').textContent = (report && report.error) || 'Could not read the wireless airspace.';
+    show('error');
+    return;
+  }
+  lastReport = report;
+  renderResults(report);
+  selectSub('airspace');
+  show('results');
+}
+if ($('btn-airspace')) $('btn-airspace').onclick = startAirspaceScan;
 
 // ---- Exports ----
 async function doExport(format, btn) {

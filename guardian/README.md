@@ -35,6 +35,20 @@ It also includes:
   Ollama) or **Anthropic**, and it returns the plain-language explanation in-app.
   Your endpoint, model and key are stored **only on this computer** and used only
   when you press *Send*. Requests go **only** to the address you entered.
+- **Wireless Airspace scan (Bluetooth + nearby Wi-Fi)** — surveys the two radios
+  your computer actually has to see what's broadcasting *around* the device, not
+  just on your cable/Wi-Fi. It enumerates your **Bluetooth** adapter state and
+  paired/connected devices (and warns if Bluetooth is left *discoverable*), and
+  surveys **nearby Wi-Fi access points** — flagging open networks and a possible
+  **"evil twin"** (a second access point impersonating your own network name, a
+  classic way to trick devices into connecting to an attacker). Every finding
+  comes with the same plain-language fix steps as the rest of the app. Run it as
+  part of a full scan, or on its own from the start screen (*Scan surroundings
+  only*). **Honest limit:** broad RF (sub-GHz remotes, Zigbee/Z-Wave, hidden
+  transmitters/"bugs", drone links) is physically invisible to a laptop's radios
+  and needs a Software Defined Radio (RTL-SDR/HackRF); the app says so plainly
+  rather than faking it, and leaves an expert hook for rtl_433 output.
+  (`src/scanner/airspace.js`, read-only OS commands.)
 - **Live Monitor dashboard** — a premium, real-time view: colored stat tiles
   (devices, online, open services, alerts, health, last scan), live **CPU and RAM
   gauges** for this machine with per-core bars and a CPU sparkline, and a
@@ -72,6 +86,7 @@ ordinary operations any networked app performs:
 | Discover devices | Lists what's online | TCP "ping" sweep + the OS `arp` table (gives MACs → vendor) |
 | Check services | Finds open/risky ports | Plain TCP connect scan of a curated port list |
 | Check Wi-Fi | Reads your encryption type | Built-in OS command (`netsh` / `nmcli` / `airport`) |
+| Scan airspace | Lists Bluetooth + nearby Wi-Fi around the device | OS commands (`bluetoothctl`/`system_profiler`/PowerShell `Get-PnpDevice`; `netsh`/`nmcli`/`airport -s`) |
 | Analyze | Turns results into advice | A rules engine → findings + a 0–100 health score |
 
 ---
@@ -91,6 +106,7 @@ guardian/
         ├── discovery.js      host discovery (sweep + ARP)
         ├── ports.js          TCP connect port scan + catalog
         ├── wifi.js           Wi-Fi security read
+        ├── airspace.js       wireless airspace: Bluetooth + nearby Wi-Fi survey
         ├── oui.js            MAC → vendor lookup
         ├── checks.js         rules engine (findings + remediation + score)
         ├── debrief.js        builds the paste-into-any-LLM debrief prompt

@@ -11,6 +11,7 @@ const { getNetworkInfo } = require('./netinfo');
 const { discoverHosts } = require('./discovery');
 const { scanHost, parsePortSpec } = require('./ports');
 const { getWifiInfo } = require('./wifi');
+const { scanAirspace } = require('./airspace');
 const { analyze } = require('./checks');
 
 /*
@@ -67,9 +68,17 @@ async function runScan(opts = {}, onEvent = () => {}) {
   const wifi = await getWifiInfo();
   onEvent({ type: 'wifi', wifi });
 
-  // Phase 5: analyze
+  // Phase 5: Wireless airspace around this device (Bluetooth + nearby Wi-Fi).
+  let airspace = null;
+  if (opts.airspace !== false) {
+    onEvent({ type: 'phase', phase: 'airspace', message: 'Scanning the wireless airspace (Bluetooth + nearby Wi-Fi)…' });
+    airspace = await scanAirspace();
+    onEvent({ type: 'airspace', airspace });
+  }
+
+  // Phase 6: analyze
   onEvent({ type: 'phase', phase: 'analyze', message: 'Reviewing results…' });
-  const analysis = analyze({ netInfo, devices, wifi });
+  const analysis = analyze({ netInfo, devices, wifi, airspace });
 
   const report = {
     ok: true,
@@ -77,6 +86,7 @@ async function runScan(opts = {}, onEvent = () => {}) {
     durationMs: Date.now() - started,
     netInfo,
     wifi,
+    airspace,
     devices,
     ...analysis
   };

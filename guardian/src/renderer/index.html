@@ -70,6 +70,7 @@
       <button id="btn-scan" class="scan-btn">
         <span class="scan-btn-core">Scan My Network</span>
       </button>
+      <button id="btn-airspace" class="ghost-btn start-airspace">Scan surroundings only &middot; Bluetooth &amp; nearby Wi-Fi</button>
       <div class="start-foot mono">Takes about a minute &middot; nothing leaves this computer</div>
     </div>
   </section>
@@ -119,6 +120,7 @@
     <div class="tabsub" role="tablist">
       <button id="sub-fixes" class="subtab active" role="tab">What to fix</button>
       <button id="sub-devices" class="subtab" role="tab">Devices</button>
+      <button id="sub-airspace" class="subtab" role="tab">Wireless Airspace</button>
     </div>
 
     <div id="panel-fixes" class="panel active">
@@ -127,6 +129,10 @@
 
     <div id="panel-devices" class="panel">
       <div id="device-list" class="device-list"></div>
+    </div>
+
+    <div id="panel-airspace" class="panel">
+      <div id="airspace-view" class="airspace-view"></div>
     </div>
   </section>
 

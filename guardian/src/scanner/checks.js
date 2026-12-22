@@ -11,6 +11,8 @@
  * advises. The user makes every change themselves, following the steps.
  */
 
+const { analyzeAirspace } = require('./airspace');
+
 const SEVERITY_WEIGHT = { critical: 30, high: 18, medium: 9, low: 3, info: 0 };
 
 function newFinding(f) {
@@ -271,6 +273,14 @@ function analyze(result) {
       ],
       routerLink: true
     }));
+  }
+
+  // ---- Wireless airspace (Bluetooth + nearby Wi-Fi around THIS device) ----
+  if (result.airspace) {
+    const airFindings = analyzeAirspace(result.airspace, {
+      connectedSsid: wifi && wifi.ssid
+    });
+    for (const f of airFindings) findings.push(f);
   }
 
   // ---- Score ----

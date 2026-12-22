@@ -10,6 +10,9 @@ const path = require('path');
 const fs = require('fs');
 const { runScan } = require('./scanner');
 const { getNetworkInfo } = require('./scanner/netinfo');
+const { scanAirspace } = require('./scanner/airspace');
+const { getWifiInfo } = require('./scanner/wifi');
+const { analyze } = require('./scanner/checks');
 const { buildReportHtml } = require('./scanner/report');
 const { buildDebriefPrompt } = require('./scanner/debrief');
 const { Scheduler } = require('./scanner/scheduler');
@@ -93,6 +96,25 @@ ipcMain.handle('guardian:scan', async (event, opts) => {
     return report;
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };
+  }
+});
+
+// ---- Wireless airspace only (Bluetooth + nearby Wi-Fi around this device) ----
+ipcMain.handle('guardian:airspace', async () => {
+  try {
+    const [wifi, airspace] = await Promise.all([getWifiInfo(), scanAirspace()]);
+    const analysis = analyze({ netInfo: {}, devices: [], wifi, airspace });
+    return {
+      ok: true,
+      generatedAt: new Date().toISOString(),
+      scope: 'airspace',
+      wifi,
+      airspace,
+      devices: [],
+      ...analysis
+    };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
   }
 });
 

@@ -48,6 +48,35 @@ function buildReportHtml(report) {
     </tr>`;
   }).join('');
 
+  // Wireless airspace inventory (Bluetooth + nearby Wi-Fi around this device).
+  let airspaceHtml = '';
+  if (r.airspace) {
+    const bt = r.airspace.bluetooth;
+    const nets = r.airspace.wifiNetworks || [];
+    const myssid = (r.wifi && r.wifi.ssid || '').trim();
+    let btRows;
+    if (bt && bt.available && bt.devices && bt.devices.length) {
+      btRows = bt.devices.map((d) => `<tr><td>${esc(d.name || 'Unknown device')}</td><td class="mono">${esc(d.address || 'paired')}</td><td>${d.connected ? '<span class="tag">CONNECTED</span>' : 'paired'}</td></tr>`).join('');
+    } else {
+      btRows = `<tr><td colspan="3" class="dim">${bt && bt.available ? 'No paired Bluetooth devices.' : 'Bluetooth was off or could not be read.'}</td></tr>`;
+    }
+    const btState = bt && bt.available ? (bt.powered === false ? 'OFF' : 'ON') : 'not detected';
+    const btDisc = bt && bt.discoverable === true ? ' &middot; <b style="color:#d9a441">VISIBLE to nearby devices</b>' : '';
+    const netRows = nets.length
+      ? nets.map((n) => {
+          const mine = myssid && n.ssid && n.ssid.trim() === myssid;
+          const lvl = n.security ? n.security.level : 'unknown';
+          const col = lvl === 'open' ? SEV_COLOR.critical : (lvl === 'wep' || lvl === 'wpa') ? SEV_COLOR.medium : SEV_COLOR.low;
+          return `<tr><td>${esc(n.ssid || '(hidden network)')}${mine ? ' <span class="tag">YOUR NETWORK</span>' : ''}</td><td><span class="pt" style="border-color:${col}88;color:${col}">${esc(n.security ? n.security.label : 'unknown')}</span></td><td class="mono dim">${n.signal != null ? n.signal + '%' : ''} ${n.channel != null ? 'ch' + n.channel : ''} ${esc(n.bssid || '')}</td></tr>`;
+        }).join('')
+      : '<tr><td colspan="3" class="dim">No nearby Wi-Fi networks detected.</td></tr>';
+    airspaceHtml = `
+    <h2>Wireless airspace around this device</h2>
+    <p class="debrief-note">Bluetooth: <b>${btState}</b>${btDisc}</p>
+    <table><thead><tr><th>Bluetooth device</th><th>Address</th><th>State</th></tr></thead><tbody>${btRows}</tbody></table>
+    <table style="margin-top:14px"><thead><tr><th>Nearby Wi-Fi</th><th>Security</th><th>Signal / channel / BSSID</th></tr></thead><tbody>${netRows}</tbody></table>`;
+  }
+
   const debrief = esc(buildDebriefPrompt(r));
 
   return `<!DOCTYPE html>
@@ -111,6 +140,7 @@ function buildReportHtml(report) {
 
     <h2>Devices found</h2>
     <table><thead><tr><th>Address</th><th>Device</th><th>Open services</th></tr></thead><tbody>${devices}</tbody></table>
+    ${airspaceHtml}
 
     <h2>AI debrief prompt</h2>
     <p class="debrief-note">Copy everything in the box below and paste it into any AI assistant (ChatGPT, Claude, Gemini, or a local model) to get a plain-language explanation of this report. Note: it contains your local device addresses &mdash; only paste it somewhere you trust.</p>

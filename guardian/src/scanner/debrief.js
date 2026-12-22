@@ -51,6 +51,25 @@ function buildDebriefPrompt(report) {
   });
   lines.push('');
 
+  // Wireless airspace around this device (Bluetooth + nearby Wi-Fi), if scanned.
+  if (r.airspace) {
+    const bt = r.airspace.bluetooth;
+    const nets = r.airspace.wifiNetworks || [];
+    lines.push('Wireless airspace around this computer (Bluetooth + nearby Wi-Fi):');
+    if (bt && bt.available) {
+      lines.push(`- Bluetooth is ${bt.powered === false ? 'off' : 'on'}${bt.discoverable === true ? ', and set to DISCOVERABLE (visible to strangers)' : ''}. Paired/known devices: ${bt.devices && bt.devices.length ? bt.devices.map((d) => `${d.name}${d.connected ? ' (connected now)' : ''}`).join(', ') : 'none'}.`);
+    } else {
+      lines.push('- Bluetooth: not detected or could not be read.');
+    }
+    if (nets.length) {
+      lines.push(`- Nearby Wi-Fi access points detected (${nets.length}): ${nets.map((n) => `"${n.ssid || 'hidden'}" [${n.security ? n.security.label : 'unknown'}]`).join('; ')}.`);
+    } else {
+      lines.push('- Nearby Wi-Fi survey: no other access points detected.');
+    }
+    lines.push('Note: this app can only scan Wi-Fi and Bluetooth. Other radio signals (sub-GHz, Zigbee/Z-Wave, hidden transmitters) require a Software Defined Radio and are NOT covered.');
+    lines.push('');
+  }
+
   const findings = (r.findings || []).slice().sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity]);
   lines.push(`Problems the scan flagged (${findings.length}), most serious first:`);
   if (!findings.length) {
