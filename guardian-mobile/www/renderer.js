@@ -284,7 +284,7 @@ function renderDevices(r) {
     const row = el('div', 'dev' + (d.isGateway ? ' gw' : '') + (d.isThisDevice ? ' self' : ''));
     row.appendChild(el('div', 'ip', esc(d.ip)));
     const meta = el('div', 'meta');
-    const name = d.isGateway ? 'Your router' : d.isThisDevice ? 'This computer' : (d.vendor || 'Unidentified device');
+    const name = d.isGateway ? 'Your router' : d.isThisDevice ? 'This device' : (d.name || d.vendor || 'Unidentified device');
     meta.appendChild(el('div', 'name', esc(name)));
     if (d.mac) meta.appendChild(el('div', 'mac', esc(d.mac)));
     const tags = el('div', 'tags');
@@ -723,7 +723,7 @@ function renderPresence(report) {
   empty.style.display = 'none';
   devs.forEach((d) => {
     const risky = (d.ports || []).some((p) => p.risk === 'high');
-    const name = d.isGateway ? 'Router' : d.isThisDevice ? 'This computer' : (d.vendor || 'Unknown device');
+    const name = d.isGateway ? 'Router' : d.isThisDevice ? 'This device' : (d.name || d.vendor || 'Unknown device');
     const card = el('div', 'pdev');
     const chips = [];
     if (d.isGateway) chips.push('<span class="pd-chip role">ROUTER</span>');

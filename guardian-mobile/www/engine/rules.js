@@ -63,6 +63,7 @@
   function deviceLabel(d) {
     if (d.isGateway) return 'Your router';
     if (d.isThisDevice) return 'This device';
+    if (d.name) return d.name;
     if (d.vendor) return d.vendor + ' device';
     return 'An unidentified device';
   }
@@ -237,7 +238,7 @@
       if (gp[7547]) findings.push(newFinding({ id: 'router-tr069', severity: 'low', device: gateway.ip, title: 'ISP remote-management port is open on the router', plain: 'Your router has the TR-069 remote-management port (7547) open.', why: 'This port is used by ISPs but has had serious vulnerabilities.', steps: ['This is usually controlled by your internet provider.', 'If you manage your own router, look for "Remote management" / "TR-069 / CWMP" and disable it if unused.', 'Otherwise, ask your ISP whether it can be disabled.'], routerLink: true }));
     }
 
-    const unknown = devices.filter((d) => !d.isThisDevice && !d.isGateway && !d.vendor);
+    const unknown = devices.filter((d) => !d.isThisDevice && !d.isGateway && !d.vendor && !d.name);
     if (unknown.length) findings.push(newFinding({ id: 'unknown-devices', severity: 'low', title: unknown.length + ' device' + (unknown.length > 1 ? 's' : '') + ' could not be identified', plain: 'Guardian found ' + unknown.length + ' device(s) it could not name: ' + unknown.map((d) => d.ip).join(', ') + '.', why: 'Unknown devices are usually your own gadgets, but an unfamiliar one could be an uninvited guest on your Wi-Fi.', steps: ['Walk through the device list and match each one to something you own.', 'If any device is not yours, change your Wi-Fi password immediately.'], routerLink: true }));
 
     // Airspace findings (merged into the same score)

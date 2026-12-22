@@ -7,6 +7,13 @@
     "allowMixedContent": false
   },
   "plugins": {
-    "CapacitorHttp": { "enabled": false }
+    "CapacitorHttp": { "enabled": false },
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#050605",
+      "androidSplashResourceName": "splash",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    }
   }
 }

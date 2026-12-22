@@ -522,3 +522,23 @@ html,body{ -webkit-tap-highlight-color:transparent; overscroll-behavior:none; }
 
 /* Hide desktop-only actions on native mobile (the bridge also no-ops them) */
 body.is-mobile #btn-harden{display:none}
+
+/* ===================== ONBOARDING (mobile first-run) ===================== */
+#view-onboard{display:none;align-items:flex-start;justify-content:center;padding:28px 18px calc(28px + env(safe-area-inset-bottom))}
+#view-onboard.active{display:flex}
+.onboard-card{width:100%;max-width:520px;background:linear-gradient(180deg,rgba(143,191,90,.06),rgba(5,6,5,0)) ,var(--grey-900);
+  border:1px solid var(--grey-700);border-radius:20px;padding:30px 24px 24px;text-align:center}
+.onboard-logo{width:84px;height:84px;margin:4px auto 16px;border-radius:22px;display:flex;align-items:center;justify-content:center;
+  background:rgba(143,191,90,.08);border:1px solid rgba(143,191,90,.3)}
+.onboard-card .headline{font-size:26px;line-height:1.15;font-weight:600;margin-bottom:10px}
+.onboard-card .sub{color:var(--grey-300);font-size:15px;margin-bottom:22px}
+.perm-list{list-style:none;text-align:left;display:flex;flex-direction:column;gap:14px;margin-bottom:24px}
+.perm-item{display:flex;gap:14px;align-items:flex-start;background:var(--grey-800);border:1px solid var(--grey-700);border-radius:14px;padding:14px 15px}
+.perm-ico{flex:0 0 40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--black);font-weight:700}
+.perm-ico.loc{background:var(--green)}
+.perm-ico.bt{background:#6aa9e0;color:#06121f}
+.perm-ico.net{background:var(--tan);color:#2a2410}
+.perm-head{font-weight:600;font-size:15px;margin-bottom:3px}
+.perm-why{color:var(--grey-400);font-size:13px;line-height:1.45}
+.onboard-card .scan-btn{width:100%;margin-bottom:10px}
+.onboard-card .ghost-btn{width:100%;margin-bottom:14px}

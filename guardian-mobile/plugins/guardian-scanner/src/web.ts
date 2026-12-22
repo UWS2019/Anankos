@@ -4,9 +4,12 @@ import type {
   GuardianScannerPlugin,
   NetworkInfoResult,
   SweepResult,
+  MdnsScanResult,
   WifiCurrentResult,
   WifiScanResult,
   BleScanResult,
+  ScheduleStatus,
+  PermissionStates,
 } from './definitions';
 
 /**
@@ -21,6 +24,9 @@ export class GuardianScannerWeb extends WebPlugin implements GuardianScannerPlug
   async sweep(): Promise<SweepResult> {
     return { devices: [] };
   }
+  async mdnsScan(): Promise<MdnsScanResult> {
+    return { services: [] };
+  }
   async wifiCurrent(): Promise<WifiCurrentResult> {
     return { ssid: null, security: null };
   }
@@ -30,7 +36,22 @@ export class GuardianScannerWeb extends WebPlugin implements GuardianScannerPlug
   async bleScan(): Promise<BleScanResult> {
     return { available: false, powered: null, discoverable: null, devices: [] };
   }
-  async requestPermissions(): Promise<{ granted: boolean }> {
-    return { granted: false };
+  async scheduleStart(): Promise<ScheduleStatus> {
+    return { enabled: false };
+  }
+  async scheduleStop(): Promise<ScheduleStatus> {
+    return { enabled: false };
+  }
+  async scheduleStatus(): Promise<ScheduleStatus> {
+    return { enabled: false };
+  }
+  async scheduleRunNow(): Promise<ScheduleStatus> {
+    return { enabled: false };
+  }
+  async checkPermissions(): Promise<PermissionStates> {
+    return { location: 'prompt', bluetooth: 'prompt' };
+  }
+  async requestPermissions(): Promise<PermissionStates> {
+    return { location: 'denied', bluetooth: 'denied' };
   }
 }

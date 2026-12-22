@@ -6,8 +6,6 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.LinkProperties
 import android.net.wifi.WifiManager
 import android.os.Build
 import com.getcapacitor.JSArray
@@ -25,10 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -61,32 +55,33 @@ class GuardianScannerPlugin : Plugin() {
     @PluginMethod
     fun getNetworkInfo(call: PluginCall) {
         try {
-            val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-
-            @Suppress("DEPRECATION")
-            val dhcp = wifi.dhcpInfo
-            val localIp = intToIp(dhcp?.ipAddress ?: 0)
-            var gateway = intToIp(dhcp?.gateway ?: 0)
-
-            // Prefer LinkProperties for a more reliable gateway on modern Android.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val lp: LinkProperties? = cm.getLinkProperties(cm.activeNetwork)
-                lp?.routes?.firstOrNull { it.isDefaultRoute && it.gateway != null }?.let {
-                    it.gateway?.hostAddress?.let { g -> if (g.contains('.')) gateway = g }
-                }
-            }
-
-            val base = localIp.substringBeforeLast('.', "")
-            val cidr = if (base.isNotEmpty()) "$base.0/24" else ""
+            val n = NetUtils.getNetworkInfo(context)
             val res = JSObject()
-            res.put("localIp", localIp)
-            res.put("gateway", gateway)
-            res.put("cidr", cidr)
-            res.put("prefix", 24)
+            res.put("localIp", n.localIp)
+            res.put("gateway", n.gateway)
+            res.put("cidr", n.cidr)
+            res.put("prefix", n.prefix)
             call.resolve(res)
         } catch (e: Exception) {
             call.reject("getNetworkInfo failed: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun mdnsScan(call: PluginCall) {
+        val durationMs = call.getInt("durationMs", 5000)!!.toLong()
+        scope.launch {
+            try {
+                val map = MdnsScanner.scan(context, durationMs)
+                val services = JSArray()
+                map.forEach { (ip, name) ->
+                    val o = JSObject(); o.put("ip", ip); o.put("name", name); services.put(o)
+                }
+                val res = JSObject(); res.put("services", services)
+                withContext(Dispatchers.Main) { call.resolve(res) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { call.reject("mdnsScan failed: ${e.message}") }
+            }
         }
     }
 
@@ -98,10 +93,7 @@ class GuardianScannerPlugin : Plugin() {
         val timeoutMs = call.getInt("timeoutMs", 800)!!
         val concurrency = call.getInt("concurrency", 48)!!
 
-        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        @Suppress("DEPRECATION")
-        val localIp = intToIp(wifi.dhcpInfo?.ipAddress ?: 0)
-        val base = localIp.substringBeforeLast('.', "")
+        val base = NetUtils.subnetBase(context)
         if (base.isEmpty()) { call.reject("No Wi-Fi subnet. Connect to Wi-Fi and try again."); return }
 
         scope.launch {
@@ -115,7 +107,7 @@ class GuardianScannerPlugin : Plugin() {
                 val discoveryJobs = hosts.map { ip ->
                     async {
                         sem.withPermit {
-                            val up = isAlive(ip, timeoutMs)
+                            val up = NetUtils.isAlive(ip, timeoutMs)
                             val d = doneCount.incrementAndGet()
                             emitProgress("discovery", d, hosts.size, ip)
                             if (up) synchronized(alive) { alive.add(ip) }
@@ -128,13 +120,13 @@ class GuardianScannerPlugin : Plugin() {
                 val devices = JSArray()
                 val sem2 = Semaphore(concurrency)
                 val pdone = AtomicInteger(0)
-                val portJobs = alive.sortedBy { ipToLong(it) }.map { ip ->
+                val portJobs = alive.sortedBy { NetUtils.ipToLong(it) }.map { ip ->
                     async {
                         val open = ArrayList<Int>()
                         val inner = Semaphore(16)
                         ports.map { port ->
                             async {
-                                inner.withPermit { if (tcpOpen(ip, port, timeoutMs)) synchronized(open) { open.add(port) } }
+                                inner.withPermit { if (NetUtils.tcpOpen(ip, port, timeoutMs)) synchronized(open) { open.add(port) } }
                             }
                         }.awaitAll()
                         sem2.withPermit {
@@ -225,7 +217,7 @@ class GuardianScannerPlugin : Plugin() {
                 o.put("bssid", r.BSSID ?: JSObject.NULL)
                 o.put("security", r.capabilities ?: "")
                 o.put("signal", WifiManager.calculateSignalLevel(r.level, 101)) // 0-100
-                o.put("channel", freqToChannel(r.frequency))
+                o.put("channel", NetUtils.freqToChannel(r.frequency))
                 arr.put(o)
             }
             val res = JSObject()
@@ -338,59 +330,84 @@ class GuardianScannerPlugin : Plugin() {
         super.requestPermissions(call)
     }
 
+    // ---------------- background schedule (WorkManager) ----------------
+
+    private val UNIQUE_WORK = "guardian-periodic-scan"
+
+    @PluginMethod
+    fun scheduleStart(call: PluginCall) {
+        try {
+            var minutes = call.getInt("intervalMinutes", 60)!!.toLong()
+            if (minutes < 15) minutes = 15 // Android's minimum periodic interval
+            val req = androidx.work.PeriodicWorkRequestBuilder<GuardianWorker>(
+                minutes, java.util.concurrent.TimeUnit.MINUTES
+            ).addTag(UNIQUE_WORK).build()
+            androidx.work.WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                UNIQUE_WORK,
+                androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+                req
+            )
+            if (call.getBoolean("runOnStart", false)!!) enqueueOneShot()
+            val res = JSObject()
+            res.put("enabled", true); res.put("intervalMinutes", minutes)
+            res.put("lastRunAt", lastRunAt())
+            call.resolve(res)
+        } catch (e: Exception) {
+            call.reject("scheduleStart failed: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun scheduleStop(call: PluginCall) {
+        try {
+            androidx.work.WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
+            val res = JSObject(); res.put("enabled", false); res.put("lastRunAt", lastRunAt())
+            call.resolve(res)
+        } catch (e: Exception) { call.reject("scheduleStop failed: ${e.message}") }
+    }
+
+    @PluginMethod
+    fun scheduleRunNow(call: PluginCall) {
+        try {
+            enqueueOneShot()
+            val res = JSObject(); res.put("enabled", isScheduled()); res.put("lastRunAt", lastRunAt())
+            call.resolve(res)
+        } catch (e: Exception) { call.reject("scheduleRunNow failed: ${e.message}") }
+    }
+
+    @PluginMethod
+    fun scheduleStatus(call: PluginCall) {
+        try {
+            val res = JSObject()
+            res.put("enabled", isScheduled())
+            res.put("lastRunAt", lastRunAt())
+            call.resolve(res)
+        } catch (e: Exception) { call.reject("scheduleStatus failed: ${e.message}") }
+    }
+
+    private fun enqueueOneShot() {
+        val one = androidx.work.OneTimeWorkRequestBuilder<GuardianWorker>().build()
+        androidx.work.WorkManager.getInstance(context).enqueue(one)
+    }
+
+    private fun isScheduled(): Boolean {
+        return try {
+            val infos = androidx.work.WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(UNIQUE_WORK).get()
+            infos.any { it.state == androidx.work.WorkInfo.State.ENQUEUED || it.state == androidx.work.WorkInfo.State.RUNNING }
+        } catch (_: Exception) { false }
+    }
+
+    private fun lastRunAt(): Long {
+        return context.getSharedPreferences(GuardianWorker.PREFS, Context.MODE_PRIVATE)
+            .getLong(GuardianWorker.KEY_LAST_RUN, 0L)
+    }
+
     // ---------------- helpers ----------------
-
-    private fun isAlive(ip: String, timeoutMs: Int): Boolean {
-        for (p in PING_PORTS) {
-            if (tcpOpen(ip, p, timeoutMs)) return true
-        }
-        // A connection *refused* (vs. timeout) also proves the host is up.
-        return tcpRefused(ip, 9, timeoutMs)
-    }
-
-    private fun tcpOpen(ip: String, port: Int, timeoutMs: Int): Boolean {
-        return try {
-            Socket().use { s -> s.connect(InetSocketAddress(ip, port), timeoutMs); true }
-        } catch (e: IOException) {
-            false
-        }
-    }
-
-    private fun tcpRefused(ip: String, port: Int, timeoutMs: Int): Boolean {
-        return try {
-            Socket().use { s -> s.connect(InetSocketAddress(ip, port), timeoutMs) }
-            false
-        } catch (e: java.net.ConnectException) {
-            // "Connection refused" => host is alive but port closed.
-            (e.message ?: "").contains("refused", ignoreCase = true)
-        } catch (e: IOException) {
-            false
-        }
-    }
 
     private fun emitProgress(phase: String, done: Int, total: Int, current: String) {
         val o = JSObject()
         o.put("phase", phase); o.put("done", done); o.put("total", total); o.put("current", current)
         notifyListeners("sweepProgress", o)
-    }
-
-    private fun intToIp(v: Int): String {
-        if (v == 0) return ""
-        return "${v and 0xff}.${v shr 8 and 0xff}.${v shr 16 and 0xff}.${v shr 24 and 0xff}"
-    }
-
-    private fun ipToLong(ip: String): Long {
-        return try { ip.split('.').fold(0L) { acc, o -> (acc shl 8) + o.toLong() } } catch (_: Exception) { 0L }
-    }
-
-    private fun freqToChannel(freq: Int): Int {
-        return when {
-            freq <= 0 -> 0
-            freq == 2484 -> 14
-            freq in 2412..2472 -> (freq - 2412) / 5 + 1
-            freq in 5170..5825 -> (freq - 5000) / 5
-            freq in 5955..7115 -> (freq - 5950) / 5 // 6 GHz
-            else -> 0
-        }
     }
 }

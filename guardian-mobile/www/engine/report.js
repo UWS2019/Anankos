@@ -16,7 +16,7 @@
       (f.why ? '<p class="fw"><b>Why it matters:</b> ' + esc(f.why) + '</p>' : '') +
       '<div class="fl">How to fix it</div><ol class="fs">' + (f.steps || []).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol></div>').join('');
     const devices = (r.devices || []).map((d) => {
-      const name = d.isGateway ? 'Your router' : d.isThisDevice ? 'This device' : (d.vendor || 'Unidentified device');
+      const name = d.isGateway ? 'Your router' : d.isThisDevice ? 'This device' : (d.name || d.vendor || 'Unidentified device');
       const ports = (d.ports || []).length ? d.ports.map((p) => '<span class="pt">' + p.port + ' ' + esc(p.name) + '</span>').join(' ') : '<span class="pt dim">no common ports open</span>';
       return '<tr><td class="mono">' + esc(d.ip) + '</td><td>' + esc(name) + (d.mac ? '<div class="mono dim">' + esc(d.mac) + '</div>' : '') + '</td><td>' + ports + '</td></tr>';
     }).join('');

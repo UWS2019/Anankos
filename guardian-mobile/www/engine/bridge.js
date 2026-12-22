@@ -31,6 +31,16 @@
 
   const classify = () => window.GuardianRules.classifyWifiSec;
 
+  // Schedule prefs the UI shows (interval/mode/ports) — the native worker keeps
+  // its own enabled/lastRun state; these are just for reflecting the form.
+  function loadSchedPrefs() {
+    return store.get('guardian_sched', { intervalMinutes: 60, mode: 'simple', portSpec: null, lastRunAt: null });
+  }
+  function saveSchedPrefs(p) {
+    const cur = loadSchedPrefs();
+    store.set('guardian_sched', Object.assign(cur, p || {}));
+  }
+
   // ---------------------------------------------------------------- scan
   async function runFullScan(opts) {
     opts = opts || {};
@@ -47,11 +57,19 @@
         emit({ type: 'progress', phase: p.phase || 'discovery', done: p.done, total: p.total, current: p.current });
       });
     }
-    const swept = await Scanner.sweep({ ports: ports, timeoutMs: opts.timeout || 800, concurrency: opts.concurrency || 48 });
+    // Run the subnet sweep and the mDNS name discovery at the same time.
+    const [swept, mdns] = await Promise.all([
+      Scanner.sweep({ ports: ports, timeoutMs: opts.timeout || 800, concurrency: opts.concurrency || 48 }),
+      Scanner.mdnsScan ? Scanner.mdnsScan({ durationMs: opts.mdnsMs || 5000 }).catch(() => ({ services: [] })) : Promise.resolve({ services: [] })
+    ]);
     if (subHandle && subHandle.remove) { try { await subHandle.remove(); } catch (_) {} }
 
+    // Map IP -> friendly name recovered from mDNS/Bonjour.
+    const nameByIp = {};
+    (mdns.services || []).forEach((s) => { if (s.ip && s.name) nameByIp[s.ip] = s.name; });
+
     const devices = (swept.devices || []).map((d) => ({
-      ip: d.ip, mac: d.mac || null, vendor: d.vendor || null,
+      ip: d.ip, mac: d.mac || null, vendor: d.vendor || null, name: nameByIp[d.ip] || null,
       isGateway: d.ip === net.gateway, isThisDevice: d.ip === net.localIp,
       ports: window.GuardianRules.enrichPorts(d.openPorts || [])
     }));
@@ -141,6 +159,27 @@
   // ---------------------------------------------------------------- public API
   window.guardian = {
     platform: isNative ? (Cap.getPlatform ? Cap.getPlatform() : 'android') : 'web',
+    isNative: isNative,
+
+    // ---- permissions (mobile onboarding) ----
+    checkPermissions: async () => {
+      if (!(isNative && Scanner && Scanner.checkPermissions)) return { granted: true, states: {} };
+      try {
+        const s = await Scanner.checkPermissions();
+        const vals = Object.values(s || {});
+        const granted = vals.length > 0 && vals.every((v) => v === 'granted');
+        return { granted: granted, states: s || {} };
+      } catch (e) { return { granted: false, states: {}, error: String(e && e.message || e) }; }
+    },
+    requestPermissions: async () => {
+      if (!(isNative && Scanner && Scanner.requestPermissions)) return { granted: true, states: {} };
+      try {
+        const s = await Scanner.requestPermissions();
+        const vals = Object.values(s || {});
+        const granted = vals.length > 0 && vals.every((v) => v === 'granted');
+        return { granted: granted, states: s || {} };
+      } catch (e) { return { granted: false, states: {}, error: String(e && e.message || e) }; }
+    },
 
     getNetworkInfo: async () => {
       if (isNative && Scanner) { try { const n = await Scanner.getNetworkInfo(); return { ok: true, cidr: n.cidr, gateway: n.gateway, localIp: n.localIp }; } catch (e) { return { ok: false, error: String(e && e.message || e) }; } }
@@ -195,11 +234,41 @@
     aiSettingsSave: async (cfg) => { const prev = store.get('guardian_ai', {}); const merged = Object.assign({}, prev, cfg || {}); if (!cfg || !cfg.apiKey) merged.apiKey = prev.apiKey; store.set('guardian_ai', merged); return {}; },
     aiSend: async (report, prompt) => { return { error: 'Direct AI send is coming to mobile soon. For now, use "Copy prompt" and paste it into your AI app.' }; },
 
-    // Desktop-only features: gracefully unavailable on mobile
-    scheduleStatus: async () => ({ enabled: false, scanning: false, unsupported: true }),
-    scheduleStart: async () => ({ enabled: false, unsupported: true }),
-    scheduleStop: async () => ({ enabled: false }),
-    scheduleRunNow: async () => ({ enabled: false }),
+    // ---- background scheduled re-scans (Android WorkManager) ----
+    scheduleStatus: async () => {
+      const local = loadSchedPrefs();
+      if (isNative && Scanner && Scanner.scheduleStatus) {
+        try {
+          const s = await Scanner.scheduleStatus();
+          return { enabled: !!s.enabled, scanning: false, intervalMinutes: s.intervalMinutes || local.intervalMinutes,
+                   mode: local.mode, portSpec: local.portSpec, lastRunAt: s.lastRunAt || local.lastRunAt || null, unsupported: false };
+        } catch (_) {}
+      }
+      return { enabled: false, scanning: false, unsupported: true };
+    },
+    scheduleStart: async (cfg) => {
+      cfg = cfg || {};
+      saveSchedPrefs({ intervalMinutes: cfg.intervalMinutes, mode: cfg.mode, portSpec: cfg.portSpec });
+      if (isNative && Scanner && Scanner.scheduleStart) {
+        try {
+          const s = await Scanner.scheduleStart({ intervalMinutes: cfg.intervalMinutes || 60, runOnStart: !!cfg.runOnStart });
+          return { enabled: !!s.enabled, scanning: false, intervalMinutes: s.intervalMinutes || cfg.intervalMinutes, mode: cfg.mode, portSpec: cfg.portSpec };
+        } catch (e) { return { enabled: false, error: String(e && e.message || e) }; }
+      }
+      return { enabled: false, unsupported: true };
+    },
+    scheduleStop: async () => {
+      if (isNative && Scanner && Scanner.scheduleStop) { try { await Scanner.scheduleStop(); } catch (_) {} }
+      return { enabled: false };
+    },
+    scheduleRunNow: async () => {
+      if (isNative && Scanner && Scanner.scheduleRunNow) {
+        try { await Scanner.scheduleRunNow(); } catch (_) {}
+        const local = loadSchedPrefs();
+        return { enabled: true, scanning: false, intervalMinutes: local.intervalMinutes, mode: local.mode };
+      }
+      return { enabled: false };
+    },
     onScheduleEvent: () => () => {},
     hardenStatus: async () => ({ actions: [], unsupported: true }),
     hardenApply: async () => ({ ok: false, message: 'Device hardening is a desktop-only feature.' }),

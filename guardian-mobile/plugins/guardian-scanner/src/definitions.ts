@@ -72,12 +72,51 @@ export interface BleScanResult {
   devices: BleDevice[];
 }
 
+export interface MdnsService {
+  ip: string;
+  name: string;
+}
+
+export interface MdnsScanResult {
+  services: MdnsService[];
+}
+
+export interface ScheduleStatus {
+  enabled: boolean;
+  intervalMinutes?: number;
+  lastRunAt?: number | null;
+}
+
+export type PermissionState = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale';
+
+export interface PermissionStates {
+  location?: PermissionState;
+  bluetooth?: PermissionState;
+}
+
 export interface GuardianScannerPlugin {
   /** Local IPv4, gateway, and /24 CIDR of the Wi-Fi the phone is on. */
   getNetworkInfo(): Promise<NetworkInfoResult>;
 
   /** Discover alive hosts on the subnet and scan the given ports. Emits 'sweepProgress'. */
   sweep(options: SweepOptions): Promise<SweepResult>;
+
+  /** mDNS/Bonjour discovery -> friendly device names keyed by IP (recovers what ARP used to give). */
+  mdnsScan(options: { durationMs?: number }): Promise<MdnsScanResult>;
+
+  /** Start a periodic background re-scan (WorkManager). intervalMinutes is clamped to >= 15 by Android. */
+  scheduleStart(options: { intervalMinutes?: number; runOnStart?: boolean }): Promise<ScheduleStatus>;
+  /** Cancel the periodic background re-scan. */
+  scheduleStop(): Promise<ScheduleStatus>;
+  /** Current background-scan schedule state. */
+  scheduleStatus(): Promise<ScheduleStatus>;
+  /** Enqueue a one-off background scan right now. */
+  scheduleRunNow(): Promise<ScheduleStatus>;
+
+  /** Runtime permission state for the declared aliases (location, bluetooth). */
+  checkPermissions(): Promise<PermissionStates>;
+  /** Prompt for the declared permissions. */
+  requestPermissions(): Promise<PermissionStates>;
 
   /** Security of the Wi-Fi this device is currently joined to. */
   wifiCurrent(): Promise<WifiCurrentResult>;
@@ -87,9 +126,6 @@ export interface GuardianScannerPlugin {
 
   /** Scan for nearby/paired Bluetooth LE devices (requires BLUETOOTH_SCAN / location). */
   bleScan(options: BleScanOptions): Promise<BleScanResult>;
-
-  /** Ask for the runtime permissions the scans need. */
-  requestPermissions(): Promise<{ granted: boolean }>;
 
   addListener(
     eventName: 'sweepProgress',

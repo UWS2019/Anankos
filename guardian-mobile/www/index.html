@@ -75,6 +75,48 @@
     </div>
   </section>
 
+  <!-- ===================== ONBOARDING (mobile first-run) ===================== -->
+  <section id="view-onboard" class="view">
+    <div class="onboard-card">
+      <div class="onboard-logo">
+        <svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true">
+          <path d="M32 4 L54 13 V31 C54 45 44 54 32 60 C20 54 10 45 10 31 V13 Z" fill="none" stroke="var(--green)" stroke-width="3"/>
+          <path d="M24 32 l6 6 l12 -14" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h1 class="headline">Before your first scan</h1>
+      <p class="sub">Guardian checks the air and wiring around this device. Android needs your OK for each radio. Nothing is uploaded &mdash; every permission is used only on-device, only while scanning.</p>
+
+      <ul class="perm-list">
+        <li class="perm-item">
+          <div class="perm-ico loc">◉</div>
+          <div class="perm-txt">
+            <div class="perm-head">Location</div>
+            <div class="perm-why">Android ties Wi-Fi scanning to this permission. Guardian never reads or stores your location &mdash; it only uses it to list nearby Wi-Fi and spot evil-twin networks.</div>
+          </div>
+        </li>
+        <li class="perm-item">
+          <div class="perm-ico bt">✦</div>
+          <div class="perm-txt">
+            <div class="perm-head">Nearby devices (Bluetooth)</div>
+            <div class="perm-why">Lets Guardian see Bluetooth devices broadcasting around you and whether this device is discoverable.</div>
+          </div>
+        </li>
+        <li class="perm-item">
+          <div class="perm-ico net">⇄</div>
+          <div class="perm-txt">
+            <div class="perm-head">Local network</div>
+            <div class="perm-why">Finds the other devices on your own Wi-Fi and checks them for risky open doors. Granted automatically.</div>
+          </div>
+        </li>
+      </ul>
+
+      <button id="btn-grant" class="scan-btn"><span class="scan-btn-core">Allow &amp; continue</span></button>
+      <button id="btn-skip-perms" class="ghost-btn">Not now</button>
+      <div class="start-foot mono">You can change these anytime in Android Settings &middot; App permissions</div>
+    </div>
+  </section>
+
   <!-- ===================== SCANNING VIEW ===================== -->
   <section id="view-scanning" class="view">
     <div class="scan-wrap">
@@ -350,5 +392,6 @@
 <script src="engine/debrief.js"></script>
 <script src="engine/bridge.js"></script>
 <script src="renderer.js"></script>
+<script src="mobile.js"></script>
 </body>
 </html>
