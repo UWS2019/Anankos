@@ -454,3 +454,19 @@ body{
 .air-empty{color:var(--grey-400);padding:6px 2px}
 .air-note{font-size:12.5px;color:var(--grey-300);line-height:1.6;padding:14px 16px;border-left:3px solid #38d9c8;background:rgba(56,217,200,.06);border-radius:0 10px 10px 0}
 .air-note b{color:var(--white)}
+
+/* ===================== AIRSPACE SCAN SONAR ===================== */
+.air-pings{position:absolute;inset:0;display:none}
+.air-pings span{position:absolute;inset:50% auto auto 50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid var(--c-cyan);opacity:0;transform:scale(.2);animation:sonar 2.6s ease-out infinite}
+.air-pings span:nth-child(2){animation-delay:.87s;border-color:#5aa8ff}
+.air-pings span:nth-child(3){animation-delay:1.74s;border-color:var(--c-violet)}
+@keyframes sonar{0%{opacity:.9;transform:scale(.15)}70%{opacity:.25}100%{opacity:0;transform:scale(9)}}
+.air-glyph{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--c-cyan);filter:drop-shadow(0 0 12px rgba(56,217,200,.7));z-index:2;animation:glyphpulse 2.2s ease-in-out infinite}
+@keyframes glyphpulse{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
+
+/* Airspace mode: swap the spinning sweep for expanding wireless pings */
+.scanning-airspace .radar-sweep{animation-duration:3.6s;opacity:.35;background:conic-gradient(from 0deg,rgba(90,168,255,.35),rgba(56,217,200,.12),transparent 55%)}
+.scanning-airspace .radar-core{opacity:0}
+.scanning-airspace .radar-ring{border-color:rgba(56,217,200,.22)}
+.scanning-airspace .air-pings{display:block}
+.scanning-airspace .air-glyph{display:flex}

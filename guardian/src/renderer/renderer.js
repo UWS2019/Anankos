@@ -55,6 +55,7 @@ async function loadNetInfo() {
 async function startScan() {
   if (scanning) return;
   scanning = true;
+  $('view-scanning').classList.remove('scanning-airspace');
   show('scanning');
   $('progress-bar').style.width = '0%';
   $('scan-phase').textContent = 'Preparing…';
@@ -322,6 +323,7 @@ function selectSub(which) {
 async function startAirspaceScan() {
   if (scanning) return;
   scanning = true;
+  $('view-scanning').classList.add('scanning-airspace');
   show('scanning');
   $('progress-bar').style.width = '20%';
   $('scan-phase').textContent = 'Scanning the airspace (Bluetooth & nearby Wi-Fi)…';
