@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://localhost; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com 'self'; script-src 'self'; connect-src 'self' https:; img-src 'self' data:;">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<title>Anankos Guardian</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Top bar -->
+<header class="topbar">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div>
+      <div class="brand-name">ANANKOS <span>GUARDIAN</span></div>
+      <div class="brand-sub mono">Home Network Sentinel</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <button id="btn-monitor" class="op-nav mon-nav">&#9680; Live Monitor</button>
+    <button id="btn-operator" class="op-nav" hidden>Operator Console</button>
+    <div class="mode-toggle" role="tablist" aria-label="Scan mode">
+      <button id="tab-simple" class="mode-btn active" role="tab" aria-selected="true">Simple</button>
+      <button id="tab-expert" class="mode-btn" role="tab" aria-selected="false">Expert</button>
+    </div>
+  </div>
+</header>
+
+<!-- Scope / consent notice -->
+<div class="scope-note mono">
+  <span class="dot"></span>
+  Guardian only inspects devices on <strong id="scope-cidr">your own home network</strong>. It never touches the internet, other networks, or your neighbours. It observes only &mdash; it changes nothing on its own.
+</div>
+
+<main class="stage">
+
+  <!-- ===================== START VIEW ===================== -->
+  <section id="view-start" class="view active">
+    <div class="start-card">
+      <div class="net-chips">
+        <div class="chip"><span class="mono lbl">Your network</span><span id="chip-cidr" class="val">&mdash;</span></div>
+        <div class="chip"><span class="mono lbl">Your router</span><span id="chip-gw" class="val">&mdash;</span></div>
+        <div class="chip"><span class="mono lbl">This device</span><span id="chip-ip" class="val">&mdash;</span></div>
+      </div>
+
+      <h1 class="headline">Check your home network<br>for security problems.</h1>
+      <p class="sub">One click looks at every device connected to your router, finds anything risky, and tells you exactly how to fix it &mdash; in plain language.</p>
+
+      <!-- Expert controls (hidden in simple mode) -->
+      <div id="expert-controls" class="expert-controls" hidden>
+        <div class="field">
+          <label class="mono" for="exp-ports">Ports</label>
+          <input id="exp-ports" type="text" value="1-1024,1883,3389,5900,8080,8443" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="mono" for="exp-target">Single target (optional)</label>
+          <input id="exp-target" type="text" placeholder="e.g. 192.168.1.1" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="mono" for="exp-timeout">Timeout (ms)</label>
+          <input id="exp-timeout" type="number" value="1000" min="200" max="5000" step="100">
+        </div>
+      </div>
+
+      <button id="btn-scan" class="scan-btn">
+        <span class="scan-btn-core">Scan My Network</span>
+      </button>
+      <button id="btn-airspace" class="ghost-btn start-airspace">Scan surroundings only &middot; Bluetooth &amp; nearby Wi-Fi</button>
+      <div class="start-foot mono">Takes about a minute &middot; nothing leaves this computer</div>
+    </div>
+  </section>
+
+  <!-- ===================== SCANNING VIEW ===================== -->
+  <section id="view-scanning" class="view">
+    <div class="scan-wrap">
+      <div class="radar" id="scan-radar">
+        <div class="radar-sweep"></div>
+        <div class="radar-ring r1"></div>
+        <div class="radar-ring r2"></div>
+        <div class="radar-ring r3"></div>
+        <div class="radar-core"></div>
+        <!-- Wireless "sonar" pings, shown only for the airspace scan -->
+        <div class="air-pings"><span></span><span></span><span></span></div>
+        <div class="air-glyph" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="48" height="48"><path d="M14 30 L24 8 L24 44 L34 36 M24 22 L34 14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+      <div class="scan-status mono" id="scan-phase">Preparing&hellip;</div>
+      <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+      <div class="scan-counts mono" id="scan-counts">&nbsp;</div>
+      <button id="btn-cancel" class="ghost-btn">Cancel</button>
+    </div>
+  </section>
+
+  <!-- ===================== RESULTS VIEW ===================== -->
+  <section id="view-results" class="view">
+    <div class="results-head">
+      <div class="score-ring" id="score-ring">
+        <svg viewBox="0 0 120 120" width="120" height="120">
+          <circle class="ring-bg" cx="60" cy="60" r="52" />
+          <circle class="ring-fg" id="ring-fg" cx="60" cy="60" r="52" />
+        </svg>
+        <div class="score-num"><span id="score-val">0</span><small>/100</small></div>
+      </div>
+      <div class="score-meta">
+        <div class="grade mono" id="grade">&mdash;</div>
+        <h2 id="summary-line">&mdash;</h2>
+        <div class="badges" id="severity-badges"></div>
+        <div class="results-actions">
+          <button id="btn-rescan" class="ghost-btn">Scan again</button>
+          <button id="btn-debrief" class="accent-btn">AI debrief &#9733;</button>
+          <button id="btn-harden" class="ghost-btn">Harden this PC</button>
+          <button id="btn-export-html" class="ghost-btn">Export HTML</button>
+          <button id="btn-export-pdf" class="ghost-btn">Export PDF</button>
+          <button id="btn-export-json" class="ghost-btn">Export JSON</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabsub" role="tablist">
+      <button id="sub-fixes" class="subtab active" role="tab">What to fix</button>
+      <button id="sub-devices" class="subtab" role="tab">Devices</button>
+      <button id="sub-airspace" class="subtab" role="tab">Wireless Airspace</button>
+    </div>
+
+    <div id="panel-fixes" class="panel active">
+      <div id="findings" class="findings"></div>
+    </div>
+
+    <div id="panel-devices" class="panel">
+      <div id="device-list" class="device-list"></div>
+    </div>
+
+    <div id="panel-airspace" class="panel">
+      <div id="airspace-view" class="airspace-view"></div>
+    </div>
+  </section>
+
+  <!-- ===================== LIVE MONITOR ===================== -->
+  <section id="view-monitor" class="view">
+    <div class="mon-head">
+      <div>
+        <div class="grade mono">Live Monitor</div>
+        <h2 class="op-title">Your network, in real time</h2>
+      </div>
+      <div class="mon-head-right">
+        <span id="mon-pulse" class="mon-live mono"><span class="live-dot"></span> LIVE</span>
+        <button id="btn-mon-scan" class="accent-btn">Refresh devices</button>
+        <button id="btn-mon-back" class="ghost-btn">&larr; Back</button>
+      </div>
+    </div>
+
+    <!-- Colored stat tiles -->
+    <div class="stat-tiles" id="stat-tiles"></div>
+
+    <div class="mon-grid">
+      <!-- This device live gauges -->
+      <div class="glass-card mon-system">
+        <div class="card-title"><span class="ct-ico" style="--g1:#38d9c8;--g2:#1f7a86"></span>This Device <span id="mon-host" class="mono dim"></span></div>
+        <div class="gauges">
+          <div class="gauge">
+            <svg viewBox="0 0 120 120"><circle class="g-bg" cx="60" cy="60" r="50"/><circle class="g-fg" id="gauge-cpu" cx="60" cy="60" r="50"/></svg>
+            <div class="gauge-val"><span id="cpu-val">0</span><small>%</small><div class="gauge-lbl mono">CPU</div></div>
+          </div>
+          <div class="gauge">
+            <svg viewBox="0 0 120 120"><circle class="g-bg" cx="60" cy="60" r="50"/><circle class="g-fg alt" id="gauge-mem" cx="60" cy="60" r="50"/></svg>
+            <div class="gauge-val"><span id="mem-val">0</span><small>%</small><div class="gauge-lbl mono">RAM</div></div>
+          </div>
+        </div>
+        <div class="cores" id="cpu-cores"></div>
+        <div class="sys-rows mono" id="sys-rows"></div>
+        <svg class="spark" id="cpu-spark" viewBox="0 0 300 48" preserveAspectRatio="none"><polyline id="spark-line" points=""/></svg>
+      </div>
+
+      <!-- Device presence grid -->
+      <div class="glass-card mon-presence">
+        <div class="card-title"><span class="ct-ico" style="--g1:#8fbf5a;--g2:#4e5540"></span>Device Presence <span id="mon-dev-count" class="mono dim"></span></div>
+        <div id="presence-grid" class="presence-grid"></div>
+        <div id="presence-empty" class="mon-empty mono">No scan yet &mdash; press <b>Refresh devices</b> to populate this grid.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== OPERATOR CONSOLE ===================== -->
+  <section id="view-operator" class="view">
+    <div class="op-head">
+      <div>
+        <div class="grade mono">Operator Console</div>
+        <h2 class="op-title">Scheduled re-scans &amp; history</h2>
+      </div>
+      <button id="btn-op-back" class="ghost-btn">&larr; Back</button>
+    </div>
+
+    <div class="op-grid">
+      <!-- Schedule card -->
+      <div class="op-card">
+        <div class="op-card-title mono">Schedule</div>
+        <div class="op-fields">
+          <label class="op-field"><span class="mono">Every</span>
+            <select id="op-interval">
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60" selected>1 hour</option>
+              <option value="180">3 hours</option>
+              <option value="360">6 hours</option>
+              <option value="720">12 hours</option>
+              <option value="1440">24 hours</option>
+            </select>
+          </label>
+          <label class="op-field"><span class="mono">Scan depth</span>
+            <select id="op-mode">
+              <option value="simple" selected>Simple (fast)</option>
+              <option value="expert">Expert (thorough)</option>
+            </select>
+          </label>
+          <label class="op-field op-ports" hidden><span class="mono">Ports (expert)</span>
+            <input id="op-ports" type="text" value="1-1024,3389,5900,8080" spellcheck="false">
+          </label>
+          <label class="op-check"><input type="checkbox" id="op-runstart" checked> <span>Run one scan immediately when started</span></label>
+        </div>
+        <div class="op-status" id="op-status">
+          <span class="mono lbl">Status</span>
+          <span id="op-status-val" class="op-badge off">Stopped</span>
+        </div>
+        <div class="op-status-rows mono" id="op-status-rows"></div>
+        <div class="op-actions">
+          <button id="op-start" class="accent-btn">Start schedule</button>
+          <button id="op-stop" class="ghost-btn" hidden>Stop schedule</button>
+          <button id="op-runnow" class="ghost-btn">Run once now</button>
+        </div>
+      </div>
+
+      <!-- Live log card -->
+      <div class="op-card">
+        <div class="op-card-title mono">Live activity</div>
+        <div id="op-log" class="op-log mono"></div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="op-history">
+      <div class="op-history-head">
+        <div class="op-card-title mono">Scan history</div>
+        <div class="op-history-actions">
+          <button id="op-history-export" class="ghost-btn sm">Export CSV</button>
+          <button id="op-history-clear" class="ghost-btn sm">Clear</button>
+        </div>
+      </div>
+      <div class="op-table-wrap">
+        <table class="op-table">
+          <thead><tr><th>When</th><th>Trigger</th><th>Score</th><th>Grade</th><th>Crit</th><th>High</th><th>Med</th><th>Devices</th></tr></thead>
+          <tbody id="op-history-rows"></tbody>
+        </table>
+      </div>
+      <div id="op-history-empty" class="op-empty mono">No scans recorded yet.</div>
+    </div>
+  </section>
+
+  <!-- ===================== AI DEBRIEF MODAL ===================== -->
+  <div id="debrief-modal" class="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <div class="grade mono">AI Debrief Prompt</div>
+          <h3>Let any AI explain this in plain language</h3>
+        </div>
+        <button id="debrief-close" class="icon-btn">&times;</button>
+      </div>
+      <p class="modal-note">Copy the text below and paste it into <strong>ChatGPT, Claude, Gemini, or any AI assistant</strong>. It will explain your results in plain language and tell you what to do first.</p>
+      <p class="modal-warn mono"><span class="dot"></span> This text includes your local device addresses. Only paste it somewhere you trust.</p>
+      <textarea id="debrief-text" class="debrief-text" readonly spellcheck="false"></textarea>
+      <div class="modal-actions">
+        <button id="debrief-copy" class="accent-btn">Copy to clipboard</button>
+        <button id="debrief-save" class="ghost-btn">Save as .txt</button>
+        <button id="debrief-send" class="ghost-btn">Send to my AI &rarr;</button>
+        <button id="debrief-settings-toggle" class="ghost-btn">AI settings</button>
+      </div>
+
+      <!-- AI settings (collapsible) -->
+      <div id="ai-settings" class="ai-settings" hidden>
+        <div class="ai-settings-title mono">Connect your own AI (optional)</div>
+        <p class="ai-settings-note">Works with any OpenAI-compatible endpoint (OpenAI, OpenRouter, LM Studio, Ollama) or Anthropic. Your endpoint and key are stored only on this computer and used only when you press Send.</p>
+        <div class="ai-fields">
+          <label class="op-field"><span class="mono">Provider</span>
+            <select id="ai-provider">
+              <option value="openai">OpenAI-compatible</option>
+              <option value="anthropic">Anthropic</option>
+            </select>
+          </label>
+          <label class="op-field"><span class="mono">Endpoint (base URL)</span>
+            <input id="ai-baseurl" type="text" placeholder="https://api.openai.com/v1" spellcheck="false">
+          </label>
+          <label class="op-field"><span class="mono">Model</span>
+            <input id="ai-model" type="text" placeholder="gpt-4o-mini" spellcheck="false">
+          </label>
+          <label class="op-field"><span class="mono">API key <span id="ai-key-status"></span></span>
+            <input id="ai-apikey" type="password" placeholder="sk-… (leave blank to keep saved key)" spellcheck="false">
+          </label>
+        </div>
+        <button id="ai-save" class="accent-btn">Save AI settings</button>
+      </div>
+
+      <!-- AI response -->
+      <div id="ai-response-wrap" class="ai-response-wrap" hidden>
+        <div class="ai-settings-title mono">AI explanation</div>
+        <div id="ai-response" class="ai-response"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== HARDEN THIS PC MODAL ===================== -->
+  <div id="harden-modal" class="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <div class="grade mono">Harden This Computer</div>
+          <h3>One-click safety fixes for this PC</h3>
+        </div>
+        <button id="harden-close" class="icon-btn">&times;</button>
+      </div>
+      <p class="modal-note">These optional fixes apply only to <strong>this computer</strong> &mdash; never to other devices. They are safe and reversible. Some may ask for administrator rights.</p>
+      <div id="harden-list" class="harden-list"></div>
+    </div>
+  </div>
+
+  <!-- ===================== ERROR VIEW ===================== -->
+  <section id="view-error" class="view">
+    <div class="error-card">
+      <div class="mono err-tag">Scan could not start</div>
+      <p id="error-msg">&mdash;</p>
+      <button id="btn-error-back" class="ghost-btn">Back</button>
+    </div>
+  </section>
+
+</main>
+
+<footer class="appfoot mono">
+  Anankos Guardian &middot; for auditing networks you own or are authorized to assess
+</footer>
+
+<!-- Capacitor core (window.Capacitor) is injected by the native runtime on device.
+     The engine runs the pure analysis in JS; the bridge talks to the native plugin. -->
+<script src="engine/rules.js"></script>
+<script src="engine/report.js"></script>
+<script src="engine/debrief.js"></script>
+<script src="engine/bridge.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "name": "guardian-scanner",
+  "version": "0.1.0",
+  "description": "Native scanning plugin for Anankos Guardian: local network sweep, Wi-Fi survey, and Bluetooth LE airspace scan.",
+  "main": "dist/plugin.cjs.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/esm/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "verify": "echo 'build on your machine with: npm run build'"
+  },
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "files": [
+    "android/",
+    "dist/",
+    "src/",
+    "GuardianScanner.podspec"
+  ],
+  "peerDependencies": {
+    "@capacitor/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.4.5"
+  }
+}

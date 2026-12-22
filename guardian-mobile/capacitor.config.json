@@ -1,0 +1,12 @@
+{
+  "appId": "com.anankos.guardian",
+  "appName": "Anankos Guardian",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false }
+  }
+}
